@@ -18,7 +18,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo 'fd13eaf293f2e0f085eadac4de0b58cbb1619f81131420f3718d25d73e036e72  SolarRings7X_v3_27_6_AlertyMeteoIMGW_v124_SOURCE.zip' | sha256sum -c
+          echo '5129b4a8c0febfbe9599ecbe41d6b73be5219097f7dcaaa62467d356bf89a0c3  SolarRings7X_v3_27_6_AlertyMeteoIMGW_v124_SOURCE.zip' | sha256sum -c
           unzip -q SolarRings7X_v3_27_6_AlertyMeteoIMGW_v124_SOURCE.zip -d build
           node build/badge-test.js
           (cd build/alerts && python3 -m unittest discover -s tests -p 'test_*.py' -v)
