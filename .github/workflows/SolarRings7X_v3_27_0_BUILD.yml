@@ -1,0 +1,147 @@
+name: "Solar Rings 7X v3.27.0 - shared font for solar row"
+
+on:
+  push:
+    branches: [diagnostyka-v32681]
+    paths:
+      - "SolarRings7X_v3_27_0_SOURCE.zip"
+      - ".github/workflows/SolarRings7X_v3_27_0_BUILD.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: "Fenix 7X Pro - Solar Rings 3.27.0"
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify and extract source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYEXTRACT'
+          from pathlib import Path
+          from zipfile import ZipFile
+          from hashlib import sha256
+          archive = Path('SolarRings7X_v3_27_0_SOURCE.zip')
+          assert archive.is_file(), 'Missing source ZIP in repo root'
+          expected = 'b4a2b9c7171f4ccba960b6c1e23c33b136ec7c4645a22503f78a155555075dd7'
+          got = sha256(archive.read_bytes()).hexdigest()
+          assert got == expected, f'SOURCE ZIP SHA256 mismatch: {got}'
+          dst = Path('SolarRings7X_v32700_build')
+          dst.mkdir(exist_ok=True)
+          with ZipFile(archive) as z:
+              assert z.testzip() is None, 'Corrupt source ZIP'
+              for item in z.infolist():
+                  name = Path(item.filename)
+                  assert not name.is_absolute() and '..' not in name.parts and '\\' not in item.filename, 'Unsafe ZIP path'
+                  if item.is_dir(): continue
+                  target = dst / name
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  target.write_bytes(z.read(item))
+          manifest = (dst/'manifest.xml').read_text(encoding='utf-8')
+          assert 'version="3.27.0"' in manifest
+          assert 'id="D1F8E1A4B7FC45BD91E8F0A0959041BF"' in manifest
+          assert 'ComplicationSubscriber' in manifest
+          assert 'weatherCompassShortcutV32686' in (dst/'source/SolarRingsCompassShortcut.mc').read_text(encoding='utf-8')
+          assert not (dst/'source/MoonCalendar.mc').exists()
+          assert not (dst/'source/WeatherCity.mc').exists()
+          ring = (dst/'source/SolarRings7X.mc').read_text(encoding='utf-8')
+          assert 'previousLayout == layout' in ring
+          assert 'Gfx.createBufferedBitmap' in ring
+          assert '_fontCache.remove(oldest)' in ring
+          assert 'drawIndependentSideRail' in ring
+          assert 'drawUnifiedSideRail' in ring
+          assert 'var orangeAt = srSetting("stressOrangeV32696", 51);' in ring
+          assert 'if (stress >= orangeAt) { return 0xFF5500; }' in ring
+          assert '0x555555' in ring
+          assert 'return 0xFFFF00;' in ring
+          assert 'return 0x00AAFF;' in ring
+          assert 'var redAt = 76;' in ring
+          assert 'filled = progress * 32.0;' in ring
+          assert 'var fraction = filled - whole;' in ring
+          assert 'return stressLevelColor(ratio);' in ring
+          assert 'if (stress >= redAt) { return 0xFF0000; }' in ring
+          assert 'var _srRailLeftX = [' in ring
+          assert 'drawUnifiedSideRail(dc, rightSide, filled, fillColor);' in ring
+          assert 'dc.drawArc(140, 140, 136, Gfx.ARC_CLOCKWISE, first, afterFirst)' not in ring
+          assert 'drawPairedWeatherTemperatures' in ring
+          assert 'a + "° / " + b + "°"' in ring
+          assert 'a + "°/" + b + "°"' in ring
+          assert 'var maxWidth = 80;' in ring
+          assert 'id="Positioning"' in manifest
+          assert 'srSolarLocation(w)' in (dst/'source/FieldData.mc').read_text(encoding='utf-8')
+          assert 'function onPress(event as Ui.ClickEvent) as Lang.Boolean' in (dst/'source/SolarRingsCompassShortcut.mc').read_text(encoding='utf-8')
+          assert 'leftRingV32688' in (dst/'resources/settings/properties.xml').read_text(encoding='utf-8')
+          assert 'activeMinutesWeekGoal' in (dst/'source/FieldData.mc').read_text(encoding='utf-8')
+          assert (dst/'source/SolarDaylight.mc').is_file()
+          assert 'daylightCountdownV32698' in ring
+          assert 'daylightTopFont(dc)' in ring
+          assert 'drawDaylightNumerals' in ring
+          print('SHA256 verified:', got)
+          PYEXTRACT
+
+      - name: Validate resources and run layout regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd SolarRings7X_v32700_build
+          python3 -m unittest discover -s tests_provider -p 'test_*.py' -v
+          python3 - <<'PYXML'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for file in Path('.').rglob('*.xml'):
+              ET.parse(file)
+              print('XML OK:', file)
+          PYXML
+
+      - name: Install Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Garmin Connect IQ SDK
+        uses: DuckSoft/setup-connectiq-actions@v1
+        with:
+          sdk-version: '9.3.0'
+          install-devices: 'true'
+
+      - name: Restore persistent Garmin signing key
+        shell: bash
+        env:
+          GARMIN_RELEASE_KEY: ${{ secrets.CONNECTIQ_DEVELOPER_KEY_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$GARMIN_RELEASE_KEY" || { echo 'Missing CONNECTIQ_DEVELOPER_KEY_BASE64 secret'; exit 1; }
+          printf '%s' "$GARMIN_RELEASE_KEY" | base64 -d > "$RUNNER_TEMP/key.der"
+          chmod 600 "$RUNNER_TEMP/key.der"
+
+      - name: Compile device variants and Connect IQ Store package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd SolarRings7X_v32700_build
+          mkdir -p dist
+          monkeyc -f monkey.jungle -d fenix7xpro -o dist/SolarRings7X_v32700.prg -y "$RUNNER_TEMP/key.der" -w -O 2
+          monkeyc -f monkey.jungle -d fenix7xpronowifi -o dist/SolarRings7X_v32700_nowifi.prg -y "$RUNNER_TEMP/key.der" -w -O 2
+          monkeyc -e -f monkey.jungle -o dist/SolarRings7X_v32700.iq -y "$RUNNER_TEMP/key.der" -w -O 2
+          test -s dist/SolarRings7X_v32700.prg
+          test -s dist/SolarRings7X_v32700_nowifi.prg
+          test -s dist/SolarRings7X_v32700.iq
+          wc -c dist/*.prg dist/*.iq
+          sha256sum dist/*.prg dist/*.iq
+
+      - name: Upload compiled PRG and IQ packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: SolarRings7X_v32700_READY
+          path: SolarRings7X_v32700_build/dist/*
+          if-no-files-found: error
+          retention-days: 14
+
