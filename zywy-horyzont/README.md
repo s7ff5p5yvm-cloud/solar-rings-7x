@@ -1,4 +1,4 @@
-# Żywy Horyzont 1.1.0
+# Żywy Horyzont 1.2.0
 
 Osobna tarcza Connect IQ dla Garmin fēnix 7X Pro i wersji Solar bez Wi‑Fi.
 Solar Rings nie jest zależnością. Bez IMGW, serwera, ciągłych animacji
@@ -15,13 +15,23 @@ pomiar tętna sprzed maksymalnie 5 minut zamiast bieżącego odczytu.
 
 ## Jak działa scena
 
-- **Auto:** Garmin Weather lub niedawny odczyt pozycji, który już istnieje
-  (np. po aktywności). Polskę rozpoznajemy z wbudowanych, przybliżonych
-  stref, nie z granic miejscowości. Brak danych nie zmienia ostatniej sceny.
-  Bez danych lokalizacji tarcza nie zgaduje godzin świtu czy zmierzchu.
-- **Ręcznie:** w ustawieniach Connect IQ dostępne są miasto, górskie
-  miasteczko, góry/las, wybrzeże i pola. Wieże krakowskie są lokalnym
-  akcentem, nie domyślną panoramą każdego miasta.
+- **Auto:** pozycja obserwacji Garmin Weather lub niedawny odczyt pozycji,
+  który już istnieje (np. po aktywności). Jeśli Garmin poda nazwę
+  miejscowości i pozycja ją potwierdza, uwzględniamy nazwę. W przeciwnym
+  razie decydują wbudowane, przybliżone strefy, nie granice działek,
+  stan GPS na żywo ani odległość od brzegu. Nazwa ze starej stacji nie
+  może przeważyć nad pozycją w innym regionie. Brak pozycji nie zmienia
+  ostatniej sceny i nie powoduje zgadywania godzin świtu czy zmierzchu.
+- **Ręcznie:** Connect IQ daje 9 opcji: duże miasto, górskie miasteczko,
+  Beskidy i Gorce, wybrzeże, pola/niziny, jeziora nizinne, jezioro górskie,
+  Tatry i las nizinny. Układ wartości oraz zapisane wybory z 1.0 i 1.1
+  pozostają zgodne. Wieże krakowskie są lokalnym akcentem, nie domyślną
+  panoramą każdego miasta.
+- **Przykłady:** Mikołajki i Giżycko wybierają jeziora nizinne;
+  Czorsztyn i Niedzica jezioro górskie; Zakopane Tatry; Rabka górskie
+  miasteczko; Koninki Beskidy i Gorce; Władysławowo morze; śródmieście
+  Gdańska i Olsztyn miasto; Białowieża las; Łuczyce pola.
+  To dobór reprezentatywnego krajobrazu, nie odwzorowanie widoku z GPS.
 - **Pogoda:** warstwy oparte na ostatniej obserwacji Garmin Weather,
   nie na ostrzeżeniach. Dane starsze niż 3 godziny znikają. Wiatr od
   8 m/s (około 29 km/h) pochyla drzewa i trawy, dodaje grzywy fal,
@@ -32,19 +42,23 @@ pomiar tętna sprzed maksymalnie 5 minut zamiast bieżącego odczytu.
   to osiem etapów fazy. Oba ukrywane pod ciężkimi chmurami i mgłą.
   Można wyłączyć rysowanie ciał niebieskich w ustawieniach.
 - **MIP:** ilustracje 280×118 są przygotowane w palecie 64 kolorów.
-  Miasto, krakowskie wieże, górskie miasteczko, Gorce, Bałtyk oraz nizinny
-  krajobraz mają oddzielne ilustracje; Rabka ma też osobny kadr dla mgły.
+  Dziewięć typów to osobne ilustracje; krakowskie wieże, mglista Rabka
+  i mgliste Mazury mają własne kadry zamiast nakładki na wszystkie widoki.
   Warianty sezonu, światła i pogody przygotowujemy podczas budowy, a tarcza
   odwołuje się tylko do jednej bitmapy naraz. Mgła i chmury są częścią
   kolorystyki, opady nakładają się na ilustrację. Zaznaczone na mapie
   kadru sylwetki drzew i zabudowy zasłaniają tarcze Słońca i Księżyca.
-  Bez odświeżania na sekundę. Scena i metryki mogą zmienić się przy
-  odświeżeniu minutowym; odczyt pogody jest buforowany przez 5 minut.
+  Bez odświeżania na sekundę. Scenę oceniamy ponownie po zmianie nazwy
+  miejsca lub wyraźnej zmianie pozycji, bez zapisu, gdy widok się nie zmienił.
+  Pogodę, baterię i Body Battery odczytujemy co ok. 5 minut. Obliczenie
+  Księżyca w sprzyjającym niebie jest buforowane do 8 minut; przy mgle,
+  pełnym zachmurzeniu i wyłączonej opcji nie jest wykonywane. Brak
+  osobnej pracy w tle. Rzeczywiste zużycie baterii nie jest zmierzone.
 
 ## Sprawdzenie i budowa
 
-Wygeneruj zasoby z 7 oryginalnych ilustracji w `resources/landscapes`
-(ok. kilkadziesiąt sekund, Python 3.9+ i Pillow) i użyj Connect IQ SDK 9.3:
+Wygeneruj zasoby z 12 oryginalnych ilustracji w `resources/landscapes`
+(ok. 1–2 minut, Python 3.9+ i Pillow) i użyj Connect IQ SDK 9.3:
 ```sh
 python3 -m pip install Pillow
 python3 scripts/make_landscapes.py

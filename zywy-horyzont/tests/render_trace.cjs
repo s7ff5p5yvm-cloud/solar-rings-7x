@@ -13,7 +13,7 @@ const environment=vm.createContext({
  Ui:{WatchFace:class{},loadResource(f){loadedBitmaps++;return f;}}, App:{AppBase:class{},Storage:{getValue:()=>null}},
  M:nativeMath, console
 });
-vm.runInContext('Number.prototype.toNumber=function(){return Math.trunc(this)}; Number.prototype.toDouble=function(){return Number(this)}; Number.prototype.toFloat=function(){return Number(this)}; Array.prototype.size=function(){return this.length};',environment);
+vm.runInContext('Number.prototype.toNumber=function(){return Math.trunc(this)}; Number.prototype.toDouble=function(){return Number(this)}; Number.prototype.toFloat=function(){return Number(this)}; Array.prototype.size=function(){return this.length}; String.prototype.equals=function(s){return String(this)===String(s)}; String.prototype.toLower=function(){return String(this).toLowerCase()}; String.prototype.toCharArray=function(){return Array.from(String(this))};',environment);
 function transpile(s){
  return s.replace(/^using[^\n]*\n/gm,'').replace(/^    private var /gm,'    ')
   .replace(/^    function /gm,'    ')
@@ -56,6 +56,16 @@ const fixtures=[
  ['luczyce-noc',5,0,4,1,false,false,0,-1,-1,98,70,2,'22:08','PT 10 KWI','55','12 345','25','+7°','+6°',72,'7:42',true],
  ['luczyce-dzien',5,0,5,1,false,false,2,140,28,-1,-1,0,'12:23','WT 5 MAJ','74','8 390','64','+19°','+18°',93,'8:08',false],
  ['miasto-pogodnie',1,0,6,1,false,false,1,77,68,-1,-1,0,'05:41','PT 12 CZE','78','1 240','72','+19°','+17°',87,'16:08',false],
+ ['mazury-dzien',6,0,6,1,false,false,2,161,45,-1,-1,0,'12:22','PT 12 CZE','67','6 200','71','+22°','+22°',86,'8:52',false],
+ ['mazury-mgla',6,0,10,5,false,false,1,65,58,150,68,2,'07:31','ŚR 28 PAŹ','63','1 475','78','+8°','+5°',94,'9:14',false],
+ ['mazury-deszcz',6,0,6,3,true,true,2,-1,-1,-1,-1,0,'13:54','PT 12 CZE','77','8 019','60','+17°','+15°',79,'7:20',false],
+ ['mazury-noc',6,0,7,1,false,false,0,-1,-1,176,68,3,'22:47','PT 10 LIP','58','18 312','30','+15°','+14°',71,'5:12',true],
+ ['czorsztyn-dzien',7,0,8,1,false,false,2,195,36,-1,-1,0,'13:58','SB 15 SIE','72','9 883','70','+25°','+25°',81,'6:43',false],
+ ['czorsztyn-mgla',7,0,10,5,false,false,1,115,40,142,40,3,'07:23','ŚR 28 PAŹ','66','1 095','78','+4°','+3°',94,'9:32',false],
+ ['czorsztyn-deszcz',7,0,7,3,true,false,2,-1,-1,-1,-1,0,'15:16','PT 10 LIP','91','16 101','40','+16°','+12°',79,'6:31',false],
+ ['czorsztyn-noc',7,0,8,1,false,false,0,-1,-1,205,64,5,'23:12','SB 15 SIE','62','22 530','28','+12°','+11°',66,'5:54',true],
+ ['tatry-snieg',8,0,1,4,true,true,2,-1,-1,-1,-1,0,'10:37','PT 9 STY','89','4 822','68','-8°','-16°',93,'5:44',false],
+ ['las-nizinny',9,0,9,1,false,false,2,60,55,-1,-1,0,'11:41','SB 19 WRZ','71','3 450','83','+19°','+19°',99,'6:53',false],
  ['layout-extremes',2,0,12,6,true,true,0,-1,-1,-1,-1,0,'23:58','ŚR 30 WRZ','199','99 999','100','+39°','-40°',100,'18:33',true],
  ['layout-no-data',5,0,12,0,false,false,0,-1,-1,-1,-1,0,'00:00','ŚR 30 WRZ','—','—','—','—','—',100,'—',false]
 ];
@@ -75,7 +85,7 @@ for(const fixture of fixtures){
  assert.equal(assets.length,1, id);
  const name=assets[0][4]+'.png';
  assert.ok(fs.existsSync(path.join(dir,'build-landscapes/resources',name)),name);
- if (id==='rabka-mgla') assert.equal(dc.ops.filter(([op])=>op==='drawLine').length,0,
+ if (id.endsWith('-mgla')) assert.equal(dc.ops.filter(([op])=>op==='drawLine').length,0,
                                     'provided sun/moon must disappear in fog');
  if (id==='luczyce-noc') assert.ok(dc.ops.some(([op,c,...p])=>op==='drawLine' && c===0xffffff && p[0]>=92 && p[0]<=104),
                                    'moon should remain visible in unobstructed sky');
@@ -112,6 +122,30 @@ assert.equal(run("hzSceneAt(49.582,20.075)"),3);
 assert.equal(run("hzSceneAt(54.52,18.55)"),4);
 assert.equal(run("hzSceneAt(54.352,18.646)"),1);
 assert.equal(run("hzSceneAt(50.144,20.11)"),5);
+const towns=[
+  [53.803,21.571,' MIKOŁAJKI, warmińsko-mazurskie',6],
+  [54.036,21.765,'Giżycko (Mazury)',6],
+  [49.434,20.328,'Czorsztyn',7],
+  [49.414,20.304,'Niedzica-Zamek',7],
+  [49.299,19.950,'Zakopane',8],
+  [49.609,19.966,'Rabka-Zdrój',2],
+  [49.579,20.086,'Koninki',3],
+  [54.791,18.403,'Władysławowo',4],
+  [54.351,18.653,'Gdańsk',1],
+  [53.778,20.479,'Olsztyn',1],
+  [52.703,23.852,'Białowieża',9],
+  [50.143,20.115,'Łuczyce',5],
+  [52.229,21.012,'Łuczyce',1], // wrong/old weather name cannot override the coordinate
+  [53.778,20.479,'Mikołajki',1],
+  [54.791,18.403,'Czorsztyn',4],
+];
+for(const [lat,lon,name,scene] of towns) {
+  assert.equal(run(`hzPlaceScene(${lat},${lon},hzPlaceKey(${JSON.stringify(name)}))`),scene,name);
+  assert.equal(run(`hzSceneAt(${lat},${lon})`),scene,`coordinate fallback: ${name}`);
+}
+assert.equal(run('hzPlaceKey("Niedzica-Zamek, Małopolska")'),'niedzicazamek');
+assert.equal(run('hzPlaceKey("BIAŁOWIEŻA / Podlasie")'),'bialowieza');
+assert.equal(run('hzPlaceKey(null)'),'');
 assert.equal(run("hzWeatherKind(8)"),5);
 assert.equal(run("hzWeatherKind(15)"),3);
 assert.equal(run("hzWeatherKind(17)"),4);
@@ -135,4 +169,4 @@ for(let day=1;day<=30;day++){
  phases.add(moon[2]);
 }
 assert.equal(phases.size,8);
-console.log("PASS: 9 rendered fixtures, one lazy bitmap per grade, celestial masking, circle/overlap/character bounds, 6 location examples, 6 weather cases, data age, 3 solar seasons and 8 lunar phases.");
+console.log("PASS: 19 rendered fixtures, one lazy bitmap per grade, celestial masking, circle/overlap/character bounds, 21 location examples, 6 weather cases, data age, 3 solar seasons and 8 lunar phases.");

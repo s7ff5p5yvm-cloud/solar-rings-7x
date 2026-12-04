@@ -4,6 +4,8 @@
       <listEntry value="0">@Strings.Auto</listEntry><listEntry value="1">@Strings.City</listEntry>
       <listEntry value="2">@Strings.Hills</listEntry><listEntry value="3">@Strings.Mountains</listEntry>
       <listEntry value="4">@Strings.Coast</listEntry><listEntry value="5">@Strings.Fields</listEntry>
+      <listEntry value="6">@Strings.Mazury</listEntry><listEntry value="7">@Strings.LakeMountain</listEntry>
+      <listEntry value="8">@Strings.Tatras</listEntry><listEntry value="9">@Strings.LowForest</listEntry>
     </settingConfig>
   </setting>
   <setting propertyKey="@Properties.showSky" title="@Strings.Sky"><settingConfig type="boolean"/></setting>

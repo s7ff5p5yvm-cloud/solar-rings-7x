@@ -4,8 +4,12 @@
   <string id="Auto">Auto (Garmin Weather)</string>
   <string id="City">Duże miasto</string>
   <string id="Hills">Górskie miasteczko</string>
-  <string id="Mountains">Góry i las</string>
+  <string id="Mountains">Beskidy i Gorce</string>
   <string id="Coast">Wybrzeże</string>
   <string id="Fields">Pola i niziny</string>
+  <string id="Mazury">Jeziora nizinne</string>
+  <string id="LakeMountain">Jezioro górskie</string>
+  <string id="Tatras">Tatry</string>
+  <string id="LowForest">Las nizinny</string>
   <string id="Sky">Słońce i Księżyc</string>
 </strings>

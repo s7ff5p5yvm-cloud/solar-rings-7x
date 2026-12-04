@@ -12,7 +12,8 @@ import json
 
 ROOT = Path(__file__).resolve().parents[1]
 W, H = 280, 118
-SCENES = ('city', 'town', 'mountains', 'coast', 'fields')
+SCENES = ('city', 'town', 'mountains', 'coast', 'fields', 'mazury', 'czorsztyn', 'tatry', 'forest')
+FOG_MASTER_SCENES = ('town', 'mazury', 'czorsztyn')
 # Order: spring, summer, autumn, winter. Phase: night, dawn, day, sunset.
 # Atmosphere: normal, cloud/rain, fog, snow.
 BASE_SKYLINES = {
@@ -22,6 +23,10 @@ BASE_SKYLINES = {
     'mountains': [46,43,47,55,50,45,46,48,53,56,55,59,55,46],
     'coast': [48,57,63,64,65,66,66,66,66,66,66,66,66,66],
     'fields': [48,49,56,61,66,66,65,63,61,60,55,56,56,54],
+    'mazury': [0,0,0,28,37,44,43,43,45,46,46,45,43,42],
+    'czorsztyn': [0,0,10,25,28,24,18,16,19,21,17,14,13,16],
+    'tatry': [20,19,22,18,15,12,10,11,16,20,19,17,13,16],
+    'forest': [13,20,16,17,18,19,25,30,30,29,25,20,19,18],
 }
 PALETTE = tuple((r,g,b) for r in (0,85,170,255) for g in (0,85,170,255) for b in (0,85,170,255))
 # Small ordered dither, only in the picture layer. Text is crisp one-bit.
@@ -121,7 +126,8 @@ def geom(pixels, scene):
     # The conservative skyline used by the watch should not be a color mask:
     # its 20-px sampling would introduce rectangular seams. Distinguish open
     # daylight sky by the original cyan hue, and blend rather than cut off.
-    ceiling={'city':64,'krakow':74,'town':36,'town-fog':43,'mountains':37,'coast':44,'fields':41}[scene]
+    ceiling={'city':64,'krakow':74,'town':36,'town-fog':43,'mountains':37,'coast':44,'fields':41,
+             'mazury':50,'mazury-fog':57,'czorsztyn':43,'czorsztyn-fog':49,'tatry':58,'forest':50}[scene]
     result=[]
     for y in range(H):
         altitude=(1.0 if y<ceiling-4 else sstep((ceiling+2-y)/6.))
@@ -147,7 +153,8 @@ def generate(artdir,outdir):
     if (artdir/'krakow.png').is_file(): scenes.append('krakow')
     skylines=read_skyline(artdir)
     masters={name:open_master(artdir/f'{name}.png') for name in scenes}
-    fog_master=open_master(artdir/'town-fog.png') if (artdir/'town-fog.png').is_file() else None
+    fog_masters={name:open_master(artdir/f'{name}-fog.png') for name in FOG_MASTER_SCENES
+                    if (artdir/f'{name}-fog.png').is_file()}
     resources=outdir/'resources'
     src=outdir/'source'
     resources.mkdir(parents=True,exist_ok=True)
@@ -160,7 +167,8 @@ def generate(artdir,outdir):
            '    switch (key) {']
     for id_,scene in enumerate(scenes):
         pos=geom(masters[scene],scene)
-        fog_pos=geom(fog_master,'town-fog') if scene=='town' and fog_master else None
+        fog_master=fog_masters.get(scene)
+        fog_pos=geom(fog_master,scene+'-fog') if fog_master else None
         for season in range(4):
             for phase in range(4):
                 for atm in range(4):
@@ -179,11 +187,12 @@ def generate(artdir,outdir):
     funcs.extend(
         ['    }','    return Rez.Drawables.Landscape_000;', '}',
          'function hzPremiumScene(scene,landmark) {',
-         *( ['    if (scene==1 && landmark==1) { return 5; }'] if len(scenes)>5 else []),
-         '    return scene>=1 && scene<=5 ? scene-1 : 4;',
+         *( [f'    if (scene==1 && landmark==1) {{ return {scenes.index("krakow")}; }}'] if 'krakow' in scenes else []),
+         f'    return scene>=1 && scene<={len(SCENES)} ? scene-1 : 4;',
          '}',
          'function hzPremiumSkyline(scene,isFog) {'])
-    if fog_master: funcs.append(f'    if (scene==1 && isFog) {{ return {json.dumps(skylines.get("town-fog",skylines["town"]))}; }}')
+    for name in fog_masters:
+        funcs.append(f'    if (scene=={scenes.index(name)} && isFog) {{ return {json.dumps(skylines.get(name+"-fog",skylines[name]))}; }}')
     funcs.append('    switch(scene) {')
     for idx,sc in enumerate(scenes):
         funcs.append(f'        case {idx}: return {json.dumps(skylines.get(sc,skylines["city"]))};')

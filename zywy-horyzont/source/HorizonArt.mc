@@ -56,8 +56,9 @@ class HorizonArt {
             if (sx>=0) {
                 var sunY=skyMotion(sy);
                 sun(dc,sx,sunY,light);
-                if (scene==4 && sunY>29 && (light==1 || light==3) && sx>76) {
-                    glimmer(dc,sx);
+                if ((scene==4 || scene==6 || scene==7) && (light==1 || light==3) &&
+                    sunY+15>=skyline(sx) && sx>76 && skyline(sx)>18 && sunY<=skyline(sx)+4) {
+                    glimmer(dc,sx,scene==4 ? 46 : (scene==6 ? 60 : 69));
                 }
             }
             if (mx>=0 && phase>0) { moon(dc,mx,skyMotion(my),phase); }
@@ -117,10 +118,10 @@ class HorizonArt {
             else { skyLine(dc,c,x-ext,x-split,y+row); }
         }
     }
-    function glimmer(dc,x) {
+    function glimmer(dc,x,y) {
         for(var j=0;j<7;j++){
             var dx=(j*5)%7-3+(j%2==0?j:0);
-            line(dc,j%2==0 ? 0xFFAA55 : 0xFFFFAA,x-3-j+dx,46+j*3,x+3+j+dx,46+j*3);
+            line(dc,j%2==0 ? 0xFFAA55 : 0xFFFFAA,x-3-j+dx,y+j*3,x+3+j+dx,y+j*3);
         }
     }
     function thinClouds(dc) {
@@ -158,12 +159,15 @@ class HorizonArt {
         }
     }
     function gust(dc,scene,left,wk) {
-        if (scene==4) {
-            // Small whitecaps along existing contours. Never a drawn wind icon.
-            for(var i=0;i<10;i++){
-                var px=70+(i*57+23)%186;
-                var py=48+(i*11)%24;
-                line(dc,_night ? 0x5555AA : 0xFFFFFF,px,py,px+4+(i*9)%10,py);
+        if (scene==4 || scene==6 || scene==7) {
+            // Sea has whitecaps; lakes get shorter, less bright water ripples.
+            var sea=scene==4;
+            var top=sea ? 48 : (scene==6 ? 62 : 71);
+            for(var i=0;i<(sea ? 10 : 7);i++){
+                var px=(sea ? 70 : 125)+(i*57+23)%(sea ? 186 : 92);
+                var py=top+(i*11)%(sea ? 24 : 15);
+                var c=_night ? 0x5555AA : (sea ? 0xFFFFFF : 0xAAFFFF);
+                line(dc,c,px,py,px+(sea ? 4 : 2)+(i*9)%(sea ? 10 : 6),py);
             }
         } else if (wk!=3 && wk!=4 && wk!=6 && wk!=7) {
             var d=left ? -1 : 1;

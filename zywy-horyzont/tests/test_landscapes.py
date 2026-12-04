@@ -17,14 +17,14 @@ def luminance(image):
 class LandscapeCheck(unittest.TestCase):
     def test_artwork_contract(self):
         names=set(json.loads((ASSETS/'skyline.json').read_text()))
-        self.assertEqual(names,{'city','krakow','town','town-fog','mountains','coast','fields'})
+        self.assertEqual(names,{'city','krakow','town','town-fog','mountains','coast','fields','mazury','mazury-fog','czorsztyn','tatry','forest'})
         for name in names:
             im=Image.open(ASSETS/f'{name}.png').convert('RGBA')
             self.assertEqual(im.size,(280,118))
             self.assertEqual(im.getchannel('A').getextrema(),(255,255))
     def test_palette_and_identifiers(self):
         refs=re.findall(r'<bitmap id="(\w+)"', (BUILD/'landscapes.xml').read_text())
-        self.assertEqual(len(refs),6*4*4*4)
+        self.assertEqual(len(refs),10*4*4*4)
         self.assertEqual(len(set(refs)),len(refs))
         for ref in refs:
             image=Image.open(BUILD/(ref+'.png')).convert('RGB')
@@ -36,8 +36,17 @@ class LandscapeCheck(unittest.TestCase):
         self.assertIsNotNone(ImageChops.difference(dusk,fog).getbbox())
         self.assertLess(luminance(night),luminance(day)*0.82)
         self.assertIsNotNone(ImageChops.difference(load_l(24),load_l(40)).getbbox())
+    def test_lakes_keep_distinct_weather_and_daylight(self):
+        for scene in (5,6):
+            day=load_l(scene*64+24)
+            rain=load_l(scene*64+25)
+            fog=load_l(scene*64+26)
+            night=load_l(scene*64+16)
+            for x in (rain,fog,night):
+                self.assertIsNotNone(ImageChops.difference(day,x).getbbox())
+            self.assertLess(luminance(night),luminance(day)*0.82)
     def test_artwork_is_not_reused_for_other_scenes(self):
-        for s in range(5):
+        for s in range(9):
             self.assertIsNotNone(ImageChops.difference(load_l(s*64+24),load_l((s+1)*64+24)).getbbox())
 
 if __name__=='__main__': unittest.main()

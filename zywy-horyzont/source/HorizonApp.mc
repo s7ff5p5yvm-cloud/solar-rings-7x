@@ -27,22 +27,75 @@ function hzFresh(now,moment,limit) {
     var age = now - moment.value();
     return age >= -300 && age <= limit;
 }
-function hzSceneAt(lat,lon) {
-    // Deliberately coarse on-device regions, not administrative GIS boundaries.
-    // 1 Kraków/large city, 2 mountain town, 3 mountains/forest, 4 Baltic, 5 fields.
-    if (!(lat >= 48.95 && lat <= 54.95 && lon >= 14.1 && lon <= 24.2)) { return 5; }
-    if (lat > 54.30 && lat < 54.39 && lon > 18.53 && lon < 18.75) { return 1; } // Gdańsk centrum
-    if (lat > 53.90 && ((lon < 15.20) || (lon < 18.00 && lat > 54.10) ||
-        (lon < 18.86 && lat > 54.35) || (lon < 19.65 && lat > 54.32))) { return 4; }
-    if (lat > 50.000 && lat < 50.115 && lon > 19.84 && lon < 20.065) { return 1; }
-    if (lat > 49.586 && lat < 49.628 && lon > 19.92 && lon < 20.010) { return 2; } // Rabka
-    if ((lat < 49.82 && lon > 18.80 && lon < 22.88) ||
-        (lat < 50.88 && lon < 17.25)) { return 3; }
-    if ((lat > 52.15 && lat < 52.32 && lon > 20.90 && lon < 21.17) ||
-        (lat > 51.03 && lat < 51.17 && lon > 16.91 && lon < 17.15) ||
-        (lat > 51.68 && lat < 51.85 && lon > 19.33 && lon < 19.58) ||
-        (lat > 52.32 && lat < 52.48 && lon > 16.81 && lon < 17.04) ||
-        (lat > 50.22 && lat < 50.34 && lon > 18.90 && lon < 19.10)) { return 1; }
+function hzNear(lat,lon,y1,y2,x1,x2) {
+    return lat>=y1 && lat<=y2 && lon>=x1 && lon<=x2;
+}
+function hzPlaceKey(raw) {
+    if (raw==null) { return ""; }
+    var chars=raw.toLower().toCharArray();
+    var key="";
+    for(var i=0;i<chars.size() && i<65;i++) {
+        var c=chars[i].toString();
+        if (c=="," || c=="/" || c=="(" || c==";") { break; }
+        if (c=="ą" || c=="Ą") {c="a";}
+        else if (c=="ć" || c=="Ć") {c="c";}
+        else if (c=="ę" || c=="Ę") {c="e";}
+        else if (c=="ł" || c=="Ł") {c="l";}
+        else if (c=="ń" || c=="Ń") {c="n";}
+        else if (c=="ó" || c=="Ó") {c="o";}
+        else if (c=="ś" || c=="Ś") {c="s";}
+        else if (c=="ź" || c=="ż" || c=="Ź" || c=="Ż") {c="z";}
+        if (c!=" " && c!="-" && c!="." && c!=" ") { key+=c; }
+    }
+    return key;
+}
+function hzSceneAt(lat,lon) { return hzPlaceScene(lat,lon,""); }
+function hzPlaceScene(lat,lon,key) {
+    // Stable IDs (compatibility with 1.0/1.1 saved preferences):
+    // 1 city, 2 mountain town, 3 Gorce/Beskid, 4 Baltic, 5 fields,
+    // 6 Masurian lakes, 7 mountain lake, 8 Tatras, 9 lowland forest.
+    // Approximate municipal/regional rectangles; NOT shoreline distance.
+    if (!hzNear(lat,lon,48.95,54.95,14.1,24.2)) { return 5; }
+    // A name alone is never sufficient. Keep priority only inside its region;
+    // a name near the edge of a known box may still describe its municipality.
+    if ((key=="gdansk" && hzNear(lat,lon,54.28,54.41,18.46,18.80)) ||
+        (key=="olsztyn" && hzNear(lat,lon,53.69,53.88,20.33,20.61)) ||
+        (key=="krakow" && hzNear(lat,lon,49.97,50.14,19.78,20.12))) { return 1; }
+    if ((key=="czorsztyn" || key=="niedzica" || key=="niedzicazamek" ||
+         key=="kluszkowce" || key=="maniowy" || key=="frydman" || key=="sromowcewyzne") &&
+         hzNear(lat,lon,49.39,49.51,20.17,20.40)) { return 7; }
+    if ((key=="mikolajki" || key=="gizycko" || key=="ryn" || key=="rucianenida" ||
+         key=="wegorzewo") && hzNear(lat,lon,53.60,54.27,21.32,22.09)) { return 6; }
+    if ((key=="zakopane" || key=="koscielisko" || key=="kuznice" || key=="morskieoko") &&
+         hzNear(lat,lon,49.15,49.38,19.69,20.19)) { return 8; }
+    if ((key=="rabkazdroj" || key=="rabka" || key=="chabowka") &&
+         hzNear(lat,lon,49.55,49.66,19.86,20.09)) { return 2; }
+    if (key=="koninki" && hzNear(lat,lon,49.50,49.64,19.96,20.18)) { return 3; }
+    if ((key=="bialowieza" || key=="puszczabialowieska") &&
+         hzNear(lat,lon,52.60,52.87,23.55,24.06)) { return 9; }
+    if ((key=="wladyslawowo" || key=="jastarnia" || key=="hel" || key=="jatrzebiagora") &&
+         hzNear(lat,lon,54.55,54.87,18.14,18.89)) { return 4; }
+    if (key=="luczyce" && hzNear(lat,lon,50.10,50.19,20.05,20.18)) { return 5; }
+    // Urban centers before coast or lakes; then inland lakes before mountains.
+    if (hzNear(lat,lon,54.30,54.39,18.53,18.75) || hzNear(lat,lon,53.72,53.83,20.40,20.57) ||
+        hzNear(lat,lon,50.000,50.115,19.84,20.065) || hzNear(lat,lon,52.15,52.32,20.90,21.17) ||
+        hzNear(lat,lon,51.03,51.17,16.91,17.15) || hzNear(lat,lon,51.68,51.85,19.33,19.58) ||
+        hzNear(lat,lon,52.32,52.48,16.81,17.04) || hzNear(lat,lon,50.22,50.34,18.90,19.10)) { return 1; }
+    if (hzNear(lat,lon,49.405,49.490,20.204,20.355)) { return 7; }
+    if (hzNear(lat,lon,53.69,54.225,21.42,22.015) ||
+        hzNear(lat,lon,53.74,53.98,21.28,21.42)) { return 6; }
+    if (hzNear(lat,lon,53.875,54.22,14.16,16.08) ||
+        hzNear(lat,lon,54.14,54.82,16.08,17.85) ||
+        hzNear(lat,lon,54.42,54.90,17.85,18.87) ||
+        hzNear(lat,lon,54.31,54.43,18.75,19.63)) { return 4; }
+    if (hzNear(lat,lon,49.15,49.345,19.70,20.183)) { return 8; }
+    if (hzNear(lat,lon,49.586,49.628,19.92,20.010)) { return 2; }
+    if (hzNear(lat,lon,49.35,49.82,18.80,22.88) ||
+        hzNear(lat,lon,49.18,49.36,18.82,19.70) ||
+        hzNear(lat,lon,50.06,50.88,14.65,17.25)) { return 3; }
+    if (hzNear(lat,lon,52.62,52.86,23.56,24.03) ||
+        hzNear(lat,lon,53.57,53.89,17.48,18.14) ||
+        hzNear(lat,lon,52.23,52.39,20.21,20.76)) { return 9; }
     return 5;
 }
 function hzWeatherKind(c) {
@@ -77,10 +130,14 @@ class HorizonView extends Ui.WatchFace {
     private var _sceneMinute = -1;
     private var _clock = "";
     private var _date = "";
+    private var _dateKey = -1;
     private var _t = "—";
     private var _f = "—";
     private var _hr = "—";
     private var _hrHint = false;
+    private var _hrCache = null;
+    private var _hrAt = null;
+    private var _hrHistoryAt = -1;
     private var _steps = "—";
     private var _body = "—";
     private var _battery = 0;
@@ -90,6 +147,9 @@ class HorizonView extends Ui.WatchFace {
     private var _windLeft = false;
     private var _lastAuto = 5;
     private var _lastLat = null;
+    private var _lastSceneName = "";
+    private var _weatherNameRaw = "";
+    private var _weatherNameKey = "";
     private var _lastLon = null;
     private var _lat = null;
     private var _lon = null;
@@ -111,6 +171,10 @@ class HorizonView extends Ui.WatchFace {
     private var _moonX = -1;
     private var _moonY = -1;
     private var _phase = 0;
+    private var _moonSample = null;
+    private var _moonAt = -1;
+    private var _moonLat = null;
+    private var _moonLon = null;
     private var _paint;
     private var _fontClock;
     private var _fontStat;
@@ -120,7 +184,7 @@ class HorizonView extends Ui.WatchFace {
         _paint = new HorizonArt();
         try {
             var stored = App.Storage.getValue("scene.auto");
-            if (stored != null && stored >= 1 && stored <= 5) { _lastAuto = stored; }
+            if (stored != null && stored >= 1 && stored <= 9) { _lastAuto = stored; }
         } catch(e) { }
     }
     function onLayout(dc) {
@@ -128,7 +192,7 @@ class HorizonView extends Ui.WatchFace {
         _fontStat=Ui.loadResource(Rez.Fonts.Stat);
         _fontSmall=Ui.loadResource(Rez.Fonts.Small);
     }
-    function onShow() { _minute = -1; }
+    function onShow() { _minute = -1; _dateKey = -1; }
     function invalidate() { _minute = -1; _sceneMinute = -1; }
     function onUpdate(dc) {
         var moment = Time.now();
@@ -141,6 +205,7 @@ class HorizonView extends Ui.WatchFace {
             _sceneMinute = min;
             syncScenery(now);
             syncBody();
+            _battery = hzClamp(S.getSystemStats().battery.toNumber(),0,100);
         }
         try { _steps = hzSteps(Monitor.getInfo().steps); } catch(e) { _steps = "—"; }
         _hr = "—";
@@ -150,20 +215,27 @@ class HorizonView extends Ui.WatchFace {
         } catch(e2) { }
         _hrHint = false;
         if (_hr == "—") {
-            try {
-                var history=History.getHeartRateHistory({:period=>new Time.Duration(300), :order=>History.ORDER_NEWEST_FIRST});
-                if (history!=null) {
-                    var pulse=history.next();
-                    for(var q=0; q<4 && pulse!=null; q++){
-                        if (pulse.data!=null && pulse.data>0 && pulse.data<255 && hzFresh(now,pulse.when,300)) {
-                            _hr=hzNum(pulse.data); _hrHint=true; break;
+            if (_hrHistoryAt<0 || now<_hrHistoryAt || now-_hrHistoryAt>=120) {
+                _hrHistoryAt=now; _hrCache=null; _hrAt=null;
+                try {
+                    var history=History.getHeartRateHistory({:period=>new Time.Duration(300), :order=>History.ORDER_NEWEST_FIRST});
+                    if (history!=null) {
+                        var pulse=history.next();
+                        for(var q=0; q<4 && pulse!=null; q++){
+                            if (pulse.data!=null && pulse.data>0 && pulse.data<255 && hzFresh(now,pulse.when,300)) {
+                                _hrCache=pulse.data;
+                                _hrAt=pulse.when;
+                                break;
+                            }
+                            pulse=history.next();
                         }
-                        pulse=history.next();
                     }
-                }
-            } catch(e3) { }
+                } catch(e3) { }
+            }
+            if (_hrCache!=null && hzFresh(now,_hrAt,300)) {
+                _hr=hzNum(_hrCache); _hrHint=true;
+            }
         }
-        _battery = hzClamp(S.getSystemStats().battery.toNumber(),0,100);
         syncSky(now);
         dc.setColor(G.COLOR_BLACK,G.COLOR_BLACK); dc.clear();
         _paint.draw(dc, _manual == 0 ? _anchorScene : _manual, _landmark, _month,
@@ -176,6 +248,11 @@ class HorizonView extends Ui.WatchFace {
         var h = c.hour;
         if (!S.getDeviceSettings().is24Hour) { h = h%12; if (h == 0) { h=12; } }
         _clock = hzTwo(h) + ":" + hzTwo(c.min);
+        // Quarter-hour key keeps date accurate across ski trips/time zones
+        // without allocating date labels once per minute.
+        var key=(moment.value()/900).toNumber();
+        if (key==_dateKey) { return; }
+        _dateKey=key;
         var gi = Calendar.info(moment,Time.FORMAT_SHORT);
         _month=gi.month;
         var days=["ND","PN","WT","ŚR","CZ","PT","SB"];
@@ -196,12 +273,13 @@ class HorizonView extends Ui.WatchFace {
         _manual = 0; _skyOn = true;
         try {
             var manual=App.Properties.getValue("scene");
-            if (manual != null && manual >= 0 && manual <= 5) { _manual=manual; }
+            if (manual != null && manual >= 0 && manual <= 9) { _manual=manual; }
             _skyOn=App.Properties.getValue("showSky") != false;
         } catch(e) { }
         _lat=null; _lon=null;
         _kind=0; _wind=false; _windLeft=false; _t="—"; _f="—";
         var pos = null;
+        var name = "";
         try {
             var w=Weather.getCurrentConditions();
             if (w != null && hzFresh(now,w.observationTime,10800)) {
@@ -210,7 +288,19 @@ class HorizonView extends Ui.WatchFace {
                 _f=hzTemp(w.feelsLikeTemperature);
                 _wind=w.windSpeed!=null && w.windSpeed >= 8.0;
                 _windLeft=w.windBearing!=null && w.windBearing>=0 && w.windBearing<180;
-                if (w.observationLocationPosition!=null) { pos=w.observationLocationPosition.toDegrees(); }
+                if (w.observationLocationPosition!=null) {
+                    pos=w.observationLocationPosition.toDegrees();
+                    try {
+                        var raw=w.observationLocationName;
+                        if (raw!=null) {
+                            if (!_weatherNameRaw.equals(raw)) {
+                                _weatherNameRaw=raw;
+                                _weatherNameKey=hzPlaceKey(raw);
+                            }
+                            name=_weatherNameKey;
+                        }
+                    } catch(nameUnavailable) { }
+                }
             }
         } catch(e2) { }
         // May read a recent existing fix (e.g. after outdoor activity), never
@@ -222,15 +312,20 @@ class HorizonView extends Ui.WatchFace {
                 if (pos!=null && (M.abs(pos[0]-fix[0])>0.4 || M.abs(pos[1]-fix[1])>0.6)) {
                     // Weather belongs to a different location; do not draw it.
                     _kind=0; _wind=false; _windLeft=false; _t="—"; _f="—";
+                    name="";
+                } else if (pos!=null && (M.abs(pos[0]-fix[0])>0.065 || M.abs(pos[1]-fix[1])>0.09)) {
+                    // Same weather region but not a confident municipality.
+                    name="";
                 }
                 pos=fix;
             }
         } catch(e3) { }
         if (pos!=null && pos.size()>=2 && pos[0]>=-90.0 && pos[0]<=90.0 && pos[1]>=-180.0 && pos[1]<=180.0) {
             _lat=pos[0]; _lon=pos[1];
-            if (_lastLat==null || M.abs(_lat-_lastLat)>=0.015 || M.abs(_lon-_lastLon)>=0.020) {
-                _lastLat=_lat; _lastLon=_lon;
-                _anchorScene=hzSceneAt(_lat,_lon);
+            if (_lastLat==null || !_lastSceneName.equals(name) ||
+                    M.abs(_lat-_lastLat)>=0.015 || M.abs(_lon-_lastLon)>=0.020) {
+                _lastLat=_lat; _lastLon=_lon; _lastSceneName=name;
+                _anchorScene=hzPlaceScene(_lat,_lon,name);
                 if (_lastAuto!=_anchorScene) {
                     _lastAuto=_anchorScene;
                     try { App.Storage.setValue("scene.auto",_lastAuto); } catch(e4) { }
@@ -274,7 +369,12 @@ class HorizonView extends Ui.WatchFace {
             }
         }
         if (_skyOn && clear) {
-            var moon=hzMoon(now,_lat,_lon);
+            if (_moonSample==null || _moonAt<0 || now<_moonAt || now-_moonAt>=480 ||
+                M.abs(_moonLat-_lat)>=0.02 || M.abs(_moonLon-_lon)>=0.03) {
+                _moonSample=hzMoon(now,_lat,_lon);
+                _moonAt=now; _moonLat=_lat; _moonLon=_lon;
+            }
+            var moon=_moonSample;
             if (moon[0]>0 && moon[2]>0 && (_light!=2 || (moon[2]!=4 && moon[0]>10))) {
                 _phase=moon[2];
                 _moonX=(140+100*hzClamp(moon[1]/110.0,-1.0,1.0)).toNumber();
