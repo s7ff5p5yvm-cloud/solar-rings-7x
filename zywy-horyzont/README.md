@@ -1,4 +1,4 @@
-# Żywy Horyzont 1.2.0
+# Żywy Horyzont 1.2.1
 
 Osobna tarcza Connect IQ dla Garmin fēnix 7X Pro i wersji Solar bez Wi‑Fi.
 Solar Rings nie jest zależnością. Bez IMGW, serwera, ciągłych animacji
@@ -32,10 +32,18 @@ pomiar tętna sprzed maksymalnie 5 minut zamiast bieżącego odczytu.
   miasteczko; Koninki Beskidy i Gorce; Władysławowo morze; śródmieście
   Gdańska i Olsztyn miasto; Białowieża las; Łuczyce pola.
   To dobór reprezentatywnego krajobrazu, nie odwzorowanie widoku z GPS.
-- **Pogoda:** warstwy oparte na ostatniej obserwacji Garmin Weather,
-  nie na ostrzeżeniach. Dane starsze niż 3 godziny znikają. Wiatr od
-  8 m/s (około 29 km/h) pochyla drzewa i trawy, dodaje grzywy fal,
-  przechyla opad lub rozwija flagę. Efekt nie jest wskaźnikiem porywów.
+- **Pogoda:** wspólne warstwy na wszystkich 9 krajobrazach, w tym nad
+  jeziorami i w Tatrach. Deszcz, śnieg, deszcz ze śniegiem, mgła, burza,
+  grad, granulki lodu, sam lód oraz marznący deszcz mają odrębne efekty.
+  Grad to większe jasne kulki, lód to błyski na pierwszym planie, a
+  marznący deszcz dodaje do nich ukośne, lodowoniebieskie smugi.
+  Wiatr pojawia się od 8 m/s (ok. 29 km/h) lub po bieżącym statusie
+  wiatru w Garmin Weather. Po wodzie idą drobne zmarszczki (na morzu
+  białe grzywy), na lądzie zmienia się kąt opadu lub pojawiają się
+  krótkie smugi. Nie ma pracy w tle ani animacji co sekundę.
+  Dane obserwacji starsze niż trzy godziny znikają; szansa opadu lub
+  burzy nie oznacza zjawiska już trwającego. To ilustracja bieżącego
+  raportu Garmin, nie ostrzeżenie IMGW ani potwierdzenie śliskości.
 - **Niebo:** lokalne czasy wschodu i zachodu oraz civil twilight (−6°)
   liczone na zegarku. Łuk słońca jest ilustracyjny; położenie Księżyca
   to przybliżenie astronomiczne obserwowane z lokalnej pozycji, a wygląd

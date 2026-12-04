@@ -31,7 +31,7 @@ class HorizonArt {
         var atmosphere=0;
         if(wk==5) { atmosphere=2; }
         else if(wk==4 || wk==7) { atmosphere=3; }
-        else if(wk==0 || wk==3 || wk==6 || wk==8) { atmosphere=1; }
+        else if(wk==0 || wk==3 || wk==6 || wk>=8) { atmosphere=1; }
         var key=((sceneId*4+season)*4+light)*4+atmosphere;
         if(_assetKey!=key) {
             _assetKey=key;
@@ -66,6 +66,10 @@ class HorizonArt {
         if (wk==2) { thinClouds(dc); }
         if (wk==3 || wk==6 || wk==7) { rain(dc,wind,windLeft,wk==6); }
         if (wk==4 || wk==7) { flakes(dc,wind,windLeft); }
+        if (wk==9 || wk==10) { iceGlaze(dc,scene); }
+        if (wk==10) { freezingRain(dc,wind,windLeft); }
+        if (wk==11 || wk==12) { pellets(dc,wind,windLeft,wk==11); }
+        if (wk==13) { dryHaze(dc,wind,windLeft); }
         if (wind) { gust(dc,scene,windLeft,wk); }
         dc.clearClip();
     }
@@ -158,6 +162,57 @@ class HorizonArt {
             } else if (wind && i%4==0) { line(dc,0xAAAAFF,x+d,y+2,x,y); }
         }
     }
+    function iceGlaze(dc,scene) {
+        // Recognizable shallow glass-like ribbons low in the scene. The
+        // water view only picks up reflections near the foreground edge.
+        var water=scene==4 || scene==6 || scene==7;
+        var end=water ? 112 : 117;
+        var fillColor=_night ? 0x0055AA : 0x55AAAA;
+        var glint=_night ? 0x55AAFF : 0xAAFFFF;
+        for(var i=0;i<6;i++) {
+            var x=57+(i*47)%165;
+            var y=end-9+(i*11)%8;
+            var w=(water ? 6 : 8)+(i*7)%7;
+            poly(dc,fillColor,[[x,y],[x+w-4,y-2],[x+w+5,y],[x+w-3,y+3],[x+2,y+2]]);
+            line(dc,glint,x+2,y,x+w-2,y-1);
+        }
+    }
+    function freezingRain(dc,wind,windLeft) {
+        var dx=wind ? (windLeft ? -8 : 8) : -3;
+        for(var i=0;i<31;i++){
+            var x=12+(i*47+13)%254;
+            var y=8+(i*29+7)%91;
+            var d=4+(i*3)%4;
+            line(dc,_night ? 0x55AAFF : 0xAAFFFF,x,y,x+dx,y+d);
+            if(i%3==0) { fill(dc,0x55FFFF,x+dx,y+d,2,1); }
+        }
+    }
+    function pellets(dc,wind,windLeft,hail) {
+        var d=windLeft ? -1 : 1;
+        var outer=_night ? 0x55AAFF : 0x55FFFF;
+        var total=hail ? 22 : 27;
+        for(var i=0;i<total;i++) {
+            var x=12+(i*61+23)%252;
+            var y=12+(i*41+2)%96;
+            if(hail) {
+                if(wind) { line(dc,0xAAFFFF,x-4*d,y-3,x-d,y-1); }
+                poly(dc,outer,[[x,y-2],[x+2,y],[x,y+2],[x-2,y]]);
+                fill(dc,0xFFFFFF,x-1,y-1,2,2);
+            } else {
+                if (i%4==0) { line(dc,0xAAFFFF,x-(wind?3*d:1),y-2,x,y); }
+                fill(dc,i%3==0?0xAAFFFF:0xFFFFFF,x,y,2,1+(i%3==0?1:0));
+            }
+        }
+    }
+    function dryHaze(dc,wind,windLeft) {
+        // Airborne material has no claimed visibility threshold or warning.
+        var c=_night ? 0x5555AA : 0xAAAAAA;
+        for(var i=0;i<18;i++) {
+            var x=21+(i*53+7)%235; var y=26+(i*29)%65;
+            var w=wind ? 3 : 1;
+            fill(dc,c,x-(windLeft?w:0),y,w,1);
+        }
+    }
     function gust(dc,scene,left,wk) {
         if (scene==4 || scene==6 || scene==7) {
             // Sea has whitecaps; lakes get shorter, less bright water ripples.
@@ -169,7 +224,7 @@ class HorizonArt {
                 var c=_night ? 0x5555AA : (sea ? 0xFFFFFF : 0xAAFFFF);
                 line(dc,c,px,py,px+(sea ? 4 : 2)+(i*9)%(sea ? 10 : 6),py);
             }
-        } else if (wk!=3 && wk!=4 && wk!=6 && wk!=7) {
+        } else if (wk!=3 && wk!=4 && wk!=6 && wk!=7 && wk!=10 && wk!=11 && wk!=12) {
             var d=left ? -1 : 1;
             var c=_night ? 0xAAAAFF : 0xFFFFAA;
             for(var j=0;j<6;j++){

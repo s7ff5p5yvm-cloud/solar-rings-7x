@@ -99,17 +99,29 @@ function hzPlaceScene(lat,lon,key) {
     return 5;
 }
 function hzWeatherKind(c) {
-    if (c == null) { return 0; } // neutral sky, not a claim of clear conditions
-    if (c == 0 || c == 23 || c == 40) { return 1; }
-    if (c == 1 || c == 5 || c == 22 || c == 52) { return 2; }
-    if (c == 2 || c == 20) { return 8; } // no clear sun in mostly/fully cloudy skies
-    if (c == 8 || c == 9 || c == 29 || c == 33 || c == 39) { return 5; }
-    if (c == 6 || c == 12) { return 6; }
-    if (c == 4 || c == 16 || c == 17 || c == 48) { return 4; }
-    if (c == 7 || c == 10 || c == 18 || c == 19 || c == 21 ||
-        c == 34 || c == 49 || c == 50 || c == 51) { return 7; }
-    if (c == 3 || c == 11 || c == 14 || c == 15 || c == 24 || c == 25 || c == 26 || c == 31) { return 3; }
+    // Observed Garmin Weather CONDITION_* values, not IMGW warnings and
+    // not inferred from temperature. Weather scenes are not safety alerts.
+    if (c==null || c==13 || c==27 || c==28 || c==43 || c==44 || c==53) { return 0; }
+    if (c==0 || c==23 || c==40) { return 1; } // clear, mostly clear, fair
+    if (c==1 || c==22 || c==52) { return 2; } // part/thin clouds
+    if (c==3 || c==11 || c==14 || c==15 || c==24 || c==25 || c==26 || c==31) { return 3; }
+    if (c==4 || c==16 || c==17 || c==48) { return 4; }
+    if (c==8 || c==9 || c==29 || c==39) { return 5; } // fog, mist, haze
+    if (c==6 || c==12) { return 6; } // thunder explicitly reported
+    if (c==7 || c==18 || c==19 || c==21) { return 7; } // rain + snow mix
+    if (c==5 || c==2 || c==20 || (c>=45 && c<=47) ||
+        c==32 || c==36 || c==41 || c==42) { return 8; } // wind/cloud, no invented precipitation
+    if (c==34) { return 9; } // observed ice, no falling rain inferred
+    if (c==49) { return 10; } // freezing rain
+    if (c==10) { return 11; } // hail
+    if (c==50 || c==51) { return 12; } // sleet / ice snow
+    if (c==30 || c==33 || c==35 || c==37 || c==38) { return 13; } // dust/smoke/ash haze
     return 0;
+}
+function hzWind(c,speed) {
+    // Garmin uses m/s; wind-only statuses also work with missing speed.
+    return (speed!=null && speed>=8.0) ||
+           c==5 || c==32 || c==36 || c==37 || c==41 || c==42;
 }
 
 class HorizonApp extends App.AppBase {
@@ -286,7 +298,7 @@ class HorizonView extends Ui.WatchFace {
                 _kind=hzWeatherKind(w.condition);
                 _t=hzTemp(w.temperature);
                 _f=hzTemp(w.feelsLikeTemperature);
-                _wind=w.windSpeed!=null && w.windSpeed >= 8.0;
+                _wind=hzWind(w.condition,w.windSpeed);
                 _windLeft=w.windBearing!=null && w.windBearing>=0 && w.windBearing<180;
                 if (w.observationLocationPosition!=null) {
                     pos=w.observationLocationPosition.toDegrees();
