@@ -23,6 +23,7 @@ class HorizonArt {
     }
 
     function draw(dc,scene,landmark,month,wk,wind,windLeft,light,sx,sy,mx,my,phase) {
+        scene=hzCanonicalScene(scene);
         _night=light==0;
         var sceneId=hzPremiumScene(scene,landmark);
         var season=month==12 || month<=2 ? 3 : (month<=5 ? 0 : (month<=8 ? 1 : 2));
@@ -57,7 +58,7 @@ class HorizonArt {
             if (sx>=0) {
                 var sunY=skyMotion(sy);
                 sun(dc,sx,sunY,light);
-                if ((scene==4 || scene==6 || scene==7) && (light==1 || light==3) &&
+                if ((scene==4 || scene==6) && (light==1 || light==3) &&
                     sunY+15>=skyline(sx) && sx>76 && skyline(sx)>18 && sunY<=skyline(sx)+4) {
                     glimmer(dc,sx,scene==4 ? 46 : (scene==6 ? 60 : 69));
                 }
@@ -182,7 +183,6 @@ class HorizonArt {
             case 4: x=191; y=16; d=1; h=48; break;
             case 5: x=146; y=16; d=-1; h=54; break;
             case 6: x=176; y=14; d=1; h=51; break;
-            case 7: x=150; y=13; d=-1; h=51; break;
             case 8: x=130; y=16; d=-1; h=51; break;
             case 9: x=110; y=19; d=1; h=50; break;
         }
@@ -266,7 +266,7 @@ class HorizonArt {
     function iceGlaze(dc,scene) {
         // Separate irregular pools of cold sheen, low in the scene. The
         // shadows and interrupted glints keep the artwork underneath legible.
-        var water=scene==4 || scene==6 || scene==7;
+        var water=scene==4 || scene==6;
         var end=water ? 112 : 117;
         var fillColor=_night ? 0x0055AA : 0x55AAAA;
         var glint=_night ? 0x55AAFF : 0xAAFFFF;
@@ -405,13 +405,6 @@ class HorizonArt {
             windCrest(dc,176,90,d,24);
             windCrest(dc,154,101,d,18);
             windGrass(dc,left ? 57 : 227,116,d,33);
-        } else if (scene==7) {
-            windCrest(dc,115,74,d,21);
-            windCrest(dc,178,78,d,23);
-            windCrest(dc,146,91,d,24);
-            windCrest(dc,199,97,d,22);
-            windCrest(dc,130,103,d,16);
-            windGrass(dc,left ? 60 : 220,117,d,35);
         } else {
             if (scene==1 || scene==2) { windFlag(dc,200,83,d); }
             else { windGrass(dc,left ? 65 : 214,117,d,31); }

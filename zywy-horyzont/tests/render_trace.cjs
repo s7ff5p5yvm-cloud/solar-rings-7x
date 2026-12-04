@@ -137,13 +137,13 @@ assert.deepEqual(select(calm,['drawBitmap','drawText']),select(east,['drawBitmap
 assert.equal(select(calm,['fillPolygon']).filter(a=>a[1]===0xffffff).length,0);
 const wCrews=select(west,['fillPolygon']).filter(a=>a[1]===0xffffff);
 const eCrews=select(east,['fillPolygon']).filter(a=>a[1]===0xffffff);
-assert.equal(wCrews.length,5);
-assert.equal(eCrews.length,5);
-for(let crest=0;crest<5;crest++){
+assert.equal(wCrews.length,4);
+assert.equal(eCrews.length,4);
+for(let crest=0;crest<4;crest++){
  const polyA=wCrews[crest][2],polyB=eCrews[crest][2];
  const anchor=polyA[0][0];
  assert.equal(anchor,polyB[0][0]);
- assert.ok(Math.max(...polyA.map(row=>row[0]))-Math.min(...polyA.map(row=>row[0]))>=20);
+ assert.ok(Math.max(...polyA.map(row=>row[0]))-Math.min(...polyA.map(row=>row[0]))>=18);
  for(let point=0;point<polyA.length;point++){
   assert.equal(polyA[point][0]+polyB[point][0],anchor*2);
   assert.equal(polyA[point][1],polyB[point][1]);
@@ -160,8 +160,13 @@ assert.equal(run("hzSceneAt(50.144,20.11)"),5);
 const towns=[
   [53.803,21.571,' MIKOŁAJKI, warmińsko-mazurskie',6],
   [54.036,21.765,'Giżycko (Mazury)',6],
-  [49.434,20.328,'Czorsztyn',7],
-  [49.414,20.304,'Niedzica-Zamek',7],
+  [49.434,20.328,'Czorsztyn',6],
+  [49.414,20.304,'Niedzica-Zamek',6],
+  [49.397,22.452,'Solina',6],
+  [49.369,22.421,'Polańczyk',6],
+  [49.757,20.736,'Bartkowa-Posadowa',6],
+  [49.745,20.733,'Gródek nad Dunajcem',6],
+  [49.807,19.547,'Mucharz',6],
   [49.299,19.950,'Zakopane',8],
   [49.609,19.966,'Rabka-Zdrój',2],
   [49.579,20.086,'Koninki',3],
@@ -181,6 +186,31 @@ for(const [lat,lon,name,scene] of towns) {
 assert.equal(run('hzPlaceKey("Niedzica-Zamek, Małopolska")'),'niedzicazamek');
 assert.equal(run('hzPlaceKey("BIAŁOWIEŻA / Podlasie")'),'bialowieza');
 assert.equal(run('hzPlaceKey(null)'),'');
+assert.equal(run('hzCanonicalScene(7)'),6);
+assert.equal(run('hzPremiumScene(7,0)'),run('hzPremiumScene(6,0)'));
+assert.equal(run('hzCanonicalScene(8)'),8);
+assert.equal(run('hzCanonicalScene(9)'),9);
+assert.notEqual(run('hzPremiumScene(8,0)'),run('hzPremiumScene(6,0)'));
+assert.ok(!read('resources/settings/settings.xml').includes('value="7"'));
+{
+ const first=recorder(),legacy=recorder(),clear=recorder();
+ new Painter().draw(first,6,0,8,6,true,false,3,-1,-1,-1,-1,0);
+ new Painter().draw(legacy,7,0,8,6,true,false,3,-1,-1,-1,-1,0);
+ assert.deepEqual(first.ops,legacy.ops,'legacy 7 renders exactly the same lake and weather');
+ new Painter().draw(clear,6,0,8,1,false,false,0,-1,-1,-1,-1,0);
+ const phases=new Set();
+ for(let phase=1;phase<=7;phase++){
+   const moon=recorder();
+   new Painter().draw(moon,6,0,8,1,false,false,0,-1,-1,176,77,phase);
+   const shapes=moon.ops.filter(a=>a[0]==='drawLine'&&a[2]>=169&&a[2]<=182&&a[3]>=31&&a[3]<=43);
+   assert.ok(shapes.length>0,`visible phase ${phase}`);
+   phases.add(JSON.stringify(shapes));
+ }
+ assert.equal(phases.size,7,'all visible phase silhouettes are distinct');
+ const newMoon=recorder();
+ new Painter().draw(newMoon,6,0,8,1,false,false,0,-1,-1,176,77,0);
+ assert.deepEqual(newMoon.ops,clear.ops,'phase 0 has no visible disc');
+}
 assert.equal(run("hzWeatherKind(8)"),5);
 assert.equal(run("hzWeatherKind(15)"),3);
 assert.equal(run("hzWeatherKind(17)"),4);
@@ -199,7 +229,7 @@ assert.equal(run('hzWind(5,null)'),true);
 assert.equal(run('hzWind(36,null)'),true);
 assert.equal(run('hzWind(28,null)'),false);
 
-const boltStarts=[[181,21,-1,50],[211,21,-1,50],[185,12,-1,53],[151,13,1,53],[191,16,1,48],[146,16,-1,54],[176,14,1,51],[150,13,-1,51],[130,16,-1,51],[110,19,1,50]];
+const boltStarts=[[181,21,-1,50],[211,21,-1,50],[185,12,-1,53],[151,13,1,53],[191,16,1,48],[146,16,-1,54],[176,14,1,51],[176,14,1,51],[130,16,-1,51],[110,19,1,50]];
 let boltIndex=0;
 const hasWindMarker=ops=>ops.some(a=>a[0]==='fillPolygon'&&a[1]===0x000055&&a[2][0][0]===80&&a[2][0][1]===31);
 for(const [scene,landmark] of [[1,0],[1,1],[2,0],[3,0],[4,0],[5,0],[6,0],[7,0],[8,0],[9,0]]) {
@@ -275,4 +305,4 @@ for(let day=1;day<=30;day++){
  phases.add(moon[2]);
 }
 assert.equal(phases.size,8);
-console.log("PASS: 30 rendered fixtures; scene-specific white lightning, illuminated cloud wisps and exact mirrored wind; all 54 Garmin codes, 160 weather/landscape combinations, minutely bitmap reuse, celestial masking, circular layout, 21 geographic examples, data freshness, seasons and Moon phases.");
+console.log("PASS: 30 rendered fixtures; scene-specific white lightning, illuminated cloud wisps and exact mirrored wind; all 54 Garmin codes, 160 weather/landscape combinations, minutely bitmap reuse, celestial masking, circular layout, 26 geographic examples and legacy lake migration, data freshness, seasons and Moon phases.");

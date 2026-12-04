@@ -49,11 +49,16 @@ function hzPlaceKey(raw) {
     }
     return key;
 }
+function hzCanonicalScene(scene) {
+    // Migrate old LakeMountain settings and cached automatic scene without
+    // rewriting the user's selection or storing another preference.
+    return scene==7 ? 6 : scene;
+}
 function hzSceneAt(lat,lon) { return hzPlaceScene(lat,lon,""); }
 function hzPlaceScene(lat,lon,key) {
     // Stable IDs (compatibility with 1.0/1.1 saved preferences):
     // 1 city, 2 mountain town, 3 Gorce/Beskid, 4 Baltic, 5 fields,
-    // 6 Masurian lakes, 7 mountain lake, 8 Tatras, 9 lowland forest.
+    // 6 lake, 7 legacy alias for lake, 8 Tatras, 9 lowland forest.
     // Approximate municipal/regional rectangles; NOT shoreline distance.
     if (!hzNear(lat,lon,48.95,54.95,14.1,24.2)) { return 5; }
     // A name alone is never sufficient. Keep priority only inside its region;
@@ -63,7 +68,15 @@ function hzPlaceScene(lat,lon,key) {
         (key=="krakow" && hzNear(lat,lon,49.97,50.14,19.78,20.12))) { return 1; }
     if ((key=="czorsztyn" || key=="niedzica" || key=="niedzicazamek" ||
          key=="kluszkowce" || key=="maniowy" || key=="frydman" || key=="sromowcewyzne") &&
-         hzNear(lat,lon,49.39,49.51,20.17,20.40)) { return 7; }
+         hzNear(lat,lon,49.39,49.51,20.17,20.40)) { return 6; }
+    if ((key=="solina" || key=="polanczyk" ||
+         key=="bobrka" || key=="wolkowyja") &&
+         hzNear(lat,lon,49.27,49.50,22.30,22.63)) { return 6; }
+    if ((key=="bartkowaposadowa" || key=="bartkowa" || key=="grodeknaddunajcem" ||
+         key=="roznow" || key=="tegoborze" || key=="znamirowice") &&
+         hzNear(lat,lon,49.65,49.85,20.59,20.83)) { return 6; }
+    if ((key=="mucharz" || key=="swinnaporeba" || key=="jaszczurowa") &&
+         hzNear(lat,lon,49.77,49.89,19.51,19.67)) { return 6; }
     if ((key=="mikolajki" || key=="gizycko" || key=="ryn" || key=="rucianenida" ||
          key=="wegorzewo") && hzNear(lat,lon,53.60,54.27,21.32,22.09)) { return 6; }
     if ((key=="zakopane" || key=="koscielisko" || key=="kuznice" || key=="morskieoko") &&
@@ -81,7 +94,10 @@ function hzPlaceScene(lat,lon,key) {
         hzNear(lat,lon,50.000,50.115,19.84,20.065) || hzNear(lat,lon,52.15,52.32,20.90,21.17) ||
         hzNear(lat,lon,51.03,51.17,16.91,17.15) || hzNear(lat,lon,51.68,51.85,19.33,19.58) ||
         hzNear(lat,lon,52.32,52.48,16.81,17.04) || hzNear(lat,lon,50.22,50.34,18.90,19.10)) { return 1; }
-    if (hzNear(lat,lon,49.405,49.490,20.204,20.355)) { return 7; }
+    if (hzNear(lat,lon,49.405,49.490,20.204,20.355) ||  // Czorsztyn–Niedzica
+        hzNear(lat,lon,49.327,49.433,22.37,22.53) ||    // Solina–Polańczyk
+        hzNear(lat,lon,49.70,49.80,20.66,20.77) ||      // Rożnowskie
+        hzNear(lat,lon,49.785,49.838,19.54,19.635)) { return 6; } // Mucharskie
     if (hzNear(lat,lon,53.69,54.225,21.42,22.015) ||
         hzNear(lat,lon,53.74,53.98,21.28,21.42)) { return 6; }
     if (hzNear(lat,lon,53.875,54.22,14.16,16.08) ||
@@ -143,6 +159,9 @@ class HorizonView extends Ui.WatchFace {
     private var _clock = "";
     private var _date = "";
     private var _dateKey = -1;
+    private var _clockFormatAt = -1;
+    private var _clock24 = true;
+    private var _localHour = 12;
     private var _t = "—";
     private var _f = "—";
     private var _hr = "—";
@@ -150,7 +169,9 @@ class HorizonView extends Ui.WatchFace {
     private var _hrCache = null;
     private var _hrAt = null;
     private var _hrHistoryAt = -1;
+    private var _rawHeart = null;
     private var _steps = "—";
+    private var _rawSteps = null;
     private var _body = "—";
     private var _battery = 0;
     private var _month = 1;
@@ -175,6 +196,10 @@ class HorizonView extends Ui.WatchFace {
     private var _events = null;
     private var _rise = null;
     private var _set = null;
+    private var _solarArc = 0;
+    private var _targetAt = null;
+    private var _targetCheckedAt = -1;
+    private var _targetIsDawn = false;
     private var _dawn = false;
     private var _count = "—";
     private var _light = 2;
@@ -187,6 +212,8 @@ class HorizonView extends Ui.WatchFace {
     private var _moonAt = -1;
     private var _moonLat = null;
     private var _moonLon = null;
+    private var _moonSampleX = -1;
+    private var _moonSampleY = -1;
     private var _paint;
     private var _fontClock;
     private var _fontStat;
@@ -196,7 +223,7 @@ class HorizonView extends Ui.WatchFace {
         _paint = new HorizonArt();
         try {
             var stored = App.Storage.getValue("scene.auto");
-            if (stored != null && stored >= 1 && stored <= 9) { _lastAuto = stored; }
+            if (stored != null && stored >= 1 && stored <= 9) { _lastAuto = hzCanonicalScene(stored); }
         } catch(e) { }
     }
     function onLayout(dc) {
@@ -204,7 +231,7 @@ class HorizonView extends Ui.WatchFace {
         _fontStat=Ui.loadResource(Rez.Fonts.Stat);
         _fontSmall=Ui.loadResource(Rez.Fonts.Small);
     }
-    function onShow() { _minute = -1; _dateKey = -1; }
+    function onShow() { _minute = -1; _dateKey = -1; _clockFormatAt = -1; }
     function invalidate() { _minute = -1; _sceneMinute = -1; }
     function onUpdate(dc) {
         var moment = Time.now();
@@ -219,14 +246,19 @@ class HorizonView extends Ui.WatchFace {
             syncBody();
             _battery = hzClamp(S.getSystemStats().battery.toNumber(),0,100);
         }
-        try { _steps = hzSteps(Monitor.getInfo().steps); } catch(e) { _steps = "—"; }
-        _hr = "—";
+        var steps = null;
+        try { steps = Monitor.getInfo().steps; } catch(e) { }
+        if (steps!=_rawSteps) {
+            _rawSteps=steps;
+            _steps=hzSteps(steps);
+        }
+        var bpm = null;
         try {
             var h=Activity.getActivityInfo().currentHeartRate;
-            if (h != null && h > 0 && h < 255) { _hr=hzNum(h); }
+            if (h != null && h > 0 && h < 255) { bpm=h; }
         } catch(e2) { }
         _hrHint = false;
-        if (_hr == "—") {
+        if (bpm==null) {
             if (_hrHistoryAt<0 || now<_hrHistoryAt || now-_hrHistoryAt>=120) {
                 _hrHistoryAt=now; _hrCache=null; _hrAt=null;
                 try {
@@ -245,11 +277,18 @@ class HorizonView extends Ui.WatchFace {
                 } catch(e3) { }
             }
             if (_hrCache!=null && hzFresh(now,_hrAt,300)) {
-                _hr=hzNum(_hrCache); _hrHint=true;
+                bpm=_hrCache; _hrHint=true;
             }
         }
+        if (bpm!=_rawHeart) {
+            _rawHeart=bpm;
+            _hr=hzNum(bpm);
+        }
         syncSky(now);
-        dc.setColor(G.COLOR_BLACK,G.COLOR_BLACK); dc.clear();
+        // The renderer repaints all of rows 0..117 on every frame (opaque
+        // bitmap or solid fallback). Avoid clearing them just before that.
+        dc.setColor(G.COLOR_BLACK,G.COLOR_BLACK);
+        dc.fillRectangle(0,118,280,162);
         _paint.draw(dc, _manual == 0 ? _anchorScene : _manual, _landmark, _month,
                     _kind, _wind, _windLeft, _light,
                     _sunX,_sunY,_moonX,_moonY,_phase);
@@ -257,12 +296,20 @@ class HorizonView extends Ui.WatchFace {
     }
     function syncClock(moment) {
         var c = S.getClockTime();
-        var h = c.hour;
-        if (!S.getDeviceSettings().is24Hour) { h = h%12; if (h == 0) { h=12; } }
+        var now=moment.value();
+        _localHour=c.hour;
+        var h=_localHour;
+        // Re-read immediately on returning from settings; the time itself
+        // remains a freshly sampled local HH:MM on every minute update.
+        if (_clockFormatAt<0 || now<_clockFormatAt || now-_clockFormatAt>=300) {
+            _clock24=S.getDeviceSettings().is24Hour;
+            _clockFormatAt=now;
+        }
+        if (!_clock24) { h=h%12; if(h==0) { h=12; } }
         _clock = hzTwo(h) + ":" + hzTwo(c.min);
-        // Quarter-hour key keeps date accurate across ski trips/time zones
-        // without allocating date labels once per minute.
-        var key=(moment.value()/900).toNumber();
+        // Gregorian conversion is only needed when the local date changes.
+        // ClockTime supplies the current UTC offset, not a stale travel zone.
+        var key=((now+c.timeZoneOffset)/86400).toNumber();
         if (key==_dateKey) { return; }
         _dateKey=key;
         var gi = Calendar.info(moment,Time.FORMAT_SHORT);
@@ -285,7 +332,7 @@ class HorizonView extends Ui.WatchFace {
         _manual = 0; _skyOn = true;
         try {
             var manual=App.Properties.getValue("scene");
-            if (manual != null && manual >= 0 && manual <= 9) { _manual=manual; }
+            if (manual != null && manual >= 0 && manual <= 9) { _manual=hzCanonicalScene(manual); }
             _skyOn=App.Properties.getValue("showSky") != false;
         } catch(e) { }
         _lat=null; _lon=null;
@@ -349,8 +396,7 @@ class HorizonView extends Ui.WatchFace {
     function syncSky(now) {
         _sunX=-1; _moonX=-1; _count="—"; _dawn=false; _light=2;
         if (_lat == null || _lon == null) {
-            var h=S.getClockTime().hour;
-            _light=(h<6 || h>=21) ? 0 : 2;
+            _light=(_localHour<6 || _localHour>=21) ? 0 : 2;
             return;
         }
         var day=srSunSolarDay(now,_lon);
@@ -359,11 +405,20 @@ class HorizonView extends Ui.WatchFace {
             _events=[srSunDayEvents(day-1,_lat,_lon), srSunDayEvents(day,_lat,_lon), srSunDayEvents(day+1,_lat,_lon)];
             _rise=srSunEpoch(day,_lat,_lon,90.833,true);
             _set=srSunEpoch(day,_lat,_lon,90.833,false);
+            _solarArc=(_rise!=null && _set!=null) ? hzClamp(20+(_set-_rise)/1500,37,62) : 0;
+            _targetAt=null;
         }
-        var target = srSunTarget(now,_events);
-        if (target!=null) {
-            _dawn=target[0]==0;
-            var rem=((target[1]-now+59)/60).toNumber();
+        // No need to search nearby civil events again while a known future
+        // event remains valid. Recheck after clock jumps or event rollover.
+        if (_targetAt==null || now>=_targetAt || now<_targetCheckedAt) {
+            var target=srSunTarget(now,_events);
+            _targetCheckedAt=now;
+            _targetAt=target==null ? null : target[1];
+            _targetIsDawn=target!=null && target[0]==0;
+        }
+        if (_targetAt!=null) {
+            _dawn=_targetIsDawn;
+            var rem=((_targetAt-now+59)/60).toNumber();
             _count=(rem/60).toNumber().toString()+":"+hzTwo(rem%60);
         }
         var civilA=_events[1][0]; var civilZ=_events[1][1];
@@ -375,9 +430,8 @@ class HorizonView extends Ui.WatchFace {
             else {_light=2;}
             if (_skyOn && clear && now>=_rise && now<_set) {
                 var f=(now-_rise).toDouble()/(_set-_rise);
-                var arc=hzClamp(20+(_set-_rise)/1500,37,62);
                 _sunX=(42+196*f).toNumber();
-                _sunY=(87-arc*M.sin(f*M.PI)).toNumber();
+                _sunY=(87-_solarArc*M.sin(f*M.PI)).toNumber();
             }
         }
         if (_skyOn && clear) {
@@ -385,12 +439,14 @@ class HorizonView extends Ui.WatchFace {
                 M.abs(_moonLat-_lat)>=0.02 || M.abs(_moonLon-_lon)>=0.03) {
                 _moonSample=hzMoon(now,_lat,_lon);
                 _moonAt=now; _moonLat=_lat; _moonLon=_lon;
+                _moonSampleX=(140+100*hzClamp(_moonSample[1]/110.0,-1.0,1.0)).toNumber();
+                _moonSampleY=(87-65*hzClamp(_moonSample[0]/75.0,0.0,1.0)).toNumber();
             }
             var moon=_moonSample;
             if (moon[0]>0 && moon[2]>0 && (_light!=2 || (moon[2]!=4 && moon[0]>10))) {
                 _phase=moon[2];
-                _moonX=(140+100*hzClamp(moon[1]/110.0,-1.0,1.0)).toNumber();
-                _moonY=(87-65*hzClamp(moon[0]/75.0,0.0,1.0)).toNumber();
+                _moonX=_moonSampleX;
+                _moonY=_moonSampleY;
             }
         }
     }

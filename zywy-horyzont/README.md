@@ -1,4 +1,4 @@
-# Żywy Horyzont 1.3.0
+# Żywy Horyzont 1.3.1
 
 Osobna tarcza Connect IQ dla Garmin fēnix 7X Pro i wersji Solar bez Wi‑Fi.
 Solar Rings nie jest zależnością. Bez IMGW, serwera, ciągłych animacji
@@ -23,16 +23,18 @@ pomiar tętna sprzed maksymalnie 5 minut zamiast bieżącego odczytu.
   może przeważyć nad pozycją w innym regionie. Brak pozycji nie zmienia
   ostatniej sceny i nie powoduje zgadywania godzin świtu czy zmierzchu.
 - **Ręcznie:** Connect IQ daje 9 opcji: duże miasto, górskie miasteczko,
-  Beskidy i Gorce, wybrzeże, pola/niziny, jeziora nizinne, jezioro górskie,
+  Beskidy i Gorce, wybrzeże, pola/niziny, jedno wspólne jezioro,
   Tatry i las nizinny. Układ wartości oraz zapisane wybory z 1.0 i 1.1
   pozostają zgodne. Wieże krakowskie są lokalnym akcentem, nie domyślną
   panoramą każdego miasta.
-- **Przykłady:** Mikołajki i Giżycko wybierają jeziora nizinne;
-  Czorsztyn i Niedzica jezioro górskie; Zakopane Tatry; Rabka górskie
+- **Przykłady:** Mikołajki, Giżycko, Czorsztyn, Niedzica, Solina,
+  Polańczyk, Bartkowa-Posadowa i Mucharz wybierają wspólne jezioro;
+  Zakopane wybiera Tatry, a Rabka górskie
   miasteczko; Koninki Beskidy i Gorce; Władysławowo morze; śródmieście
   Gdańska i Olsztyn miasto; Białowieża las; Łuczyce pola.
   To dobór reprezentatywnego krajobrazu, nie odwzorowanie widoku z GPS.
-- **Pogoda:** wspólne warstwy na wszystkich 9 krajobrazach, w tym nad
+  Dawne ustawienie jeziora górskiego nadal działa i otwiera widok Jezioro.
+- **Pogoda:** wspólne warstwy na wszystkich typach krajobrazu, w tym nad
   jeziorami i w Tatrach. Deszcz, śnieg, deszcz ze śniegiem, mgła, burza,
   grad, granulki lodu, sam lód oraz marznący deszcz mają odrębne efekty.
   Burza ma odrębną ciemniejszą kompozycję chmur i stałe, rozgałęzione

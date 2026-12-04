@@ -12,8 +12,8 @@ import json
 
 ROOT = Path(__file__).resolve().parents[1]
 W, H = 280, 118
-SCENES = ('city', 'town', 'mountains', 'coast', 'fields', 'mazury', 'czorsztyn', 'tatry', 'forest')
-FOG_MASTER_SCENES = ('town', 'mazury', 'czorsztyn')
+SCENES = ('city', 'town', 'mountains', 'coast', 'fields', 'mazury', 'tatry', 'forest')
+FOG_MASTER_SCENES = ('town', 'mazury')
 # Order: spring, summer, autumn, winter. Phase: night, dawn, day, sunset.
 # Atmosphere: normal, cloud/rain, fog, snow; 4 is the dedicated storm grade.
 BASE_SKYLINES = {
@@ -24,7 +24,6 @@ BASE_SKYLINES = {
     'coast': [48,57,63,64,65,66,66,66,66,66,66,66,66,66],
     'fields': [48,49,56,61,66,66,65,63,61,60,55,56,56,54],
     'mazury': [0,0,0,28,37,44,43,43,45,46,46,45,43,42],
-    'czorsztyn': [0,0,10,25,28,24,18,16,19,21,17,14,13,16],
     'tatry': [20,19,22,18,15,12,10,11,16,20,19,17,13,16],
     'forest': [13,20,16,17,18,19,25,30,30,29,25,20,19,18],
 }
@@ -148,7 +147,7 @@ def geom(pixels, scene):
     # its 20-px sampling would introduce rectangular seams. Distinguish open
     # daylight sky by the original cyan hue, and blend rather than cut off.
     ceiling={'city':64,'krakow':74,'town':36,'town-fog':43,'mountains':37,'coast':44,'fields':41,
-             'mazury':50,'mazury-fog':57,'czorsztyn':43,'czorsztyn-fog':49,'tatry':58,'forest':50}[scene]
+             'mazury':50,'mazury-fog':57,'tatry':58,'forest':50}[scene]
     result=[]
     for y in range(H):
         altitude=(1.0 if y<ceiling-4 else sstep((ceiling+2-y)/6.))
@@ -226,7 +225,9 @@ def generate(artdir,outdir):
          '}',
          'function hzPremiumScene(scene,landmark) {',
          *( [f'    if (scene==1 && landmark==1) {{ return {scenes.index("krakow")}; }}'] if 'krakow' in scenes else []),
-         f'    return scene>=1 && scene<={len(SCENES)} ? scene-1 : 4;',
+         '    if (scene==7) { return 5; }',
+         '    if (scene>=8 && scene<=9) { return scene-2; }',
+         '    return scene>=1 && scene<=6 ? scene-1 : 4;',
          '}',
          'function hzPremiumSkyline(scene,isFog) {'])
     for name in fog_masters:
