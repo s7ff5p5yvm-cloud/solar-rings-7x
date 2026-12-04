@@ -21,7 +21,7 @@ function transpile(s){
   .replace(/\bAppBase\.initialize\(\);/g,'super.initialize?.();')
   .replace(/\b(_[A-Za-z][A-Za-z0-9]*)\b/g,(a,_,offset,str)=>/^    $/.test(str.slice(str.lastIndexOf('\n',offset)+1,offset))?a:'this.'+a)
   .replace(/\{\s*:period=>new Time.Duration\((\d+)\),\s*:order=>History.ORDER_NEWEST_FIRST\s*\}/g,'({period:$1})')
-  .replace(/\b(syncClock|syncScenery|syncBody|syncSky|displayData|label|fit|iconHeart|iconSteps|iconBattery|fill|circle|poly|line|moon|sun|stars|skyLine|glimmer|thinClouds|rain|flakes|iceGlaze|freezingRain|pellets|dryHaze|windCrest|windGrass|windFlag|windStreak|gust)\(dc,/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
+  .replace(/\b(syncClock|syncScenery|syncBody|syncSky|displayData|label|fit|iconHeart|iconSteps|iconBattery|fill|circle|poly|line|moon|sun|stars|skyLine|glimmer|thinClouds|rain|lightning|flakes|iceGlaze|freezingRain|pellets|dryHaze|windCrest|windGrass|windFlag|windStreak|gust)\(dc,/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
   .replace(/\b(stars|thinClouds|windMarker)\(dc\)/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
   .replace(/\b(skyline|skyMotion)\(/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
   .replace(/\b(syncClock|syncScenery|syncBody|syncSky|displayData)\(/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset).trim()===''||str.slice(offset-5,offset)==='this.'?a:'this.'+a);
@@ -74,6 +74,9 @@ const fixtures=[
  ['czorsztyn-wiatr-prawo',7,0,8,1,true,false,2,195,36,-1,-1,0,'13:58','SB 15 SIE','72','9 883','70','+25°','+23°',81,'6:43',false],
  ['czorsztyn-grad',7,0,7,11,true,false,2,-1,-1,-1,-1,0,'15:16','PT 10 LIP','91','16 101','40','+12°','+9°',79,'6:31',false],
  ['las-lod',9,0,11,9,false,false,1,-1,-1,-1,-1,0,'07:31','PT 27 LIS','64','2 495','81','-2°','-5°',92,'8:23',false],
+ ['krakow-burza',1,1,7,6,false,false,2,-1,-1,-1,-1,0,'16:47','PT 10 LIP','78','6 370','64','+21°','+19°',80,'4:26',false],
+ ['tatry-burza',8,0,7,6,true,false,2,-1,-1,-1,-1,0,'16:47','PT 10 LIP','78','6 370','64','+21°','+19°',80,'4:26',false],
+ ['czorsztyn-burza',7,0,7,6,true,true,3,-1,-1,-1,-1,0,'20:21','PT 10 LIP','64','12 342','45','+20°','+18°',80,'0:37',false],
  ['layout-extremes',2,0,12,6,true,true,0,-1,-1,-1,-1,0,'23:58','ŚR 30 WRZ','199','99 999','100','+39°','-40°',100,'18:33',true],
  ['layout-no-data',5,0,12,0,false,false,0,-1,-1,-1,-1,0,'00:00','ŚR 30 WRZ','—','—','—','—','—',100,'—',false]
 ];
@@ -196,6 +199,8 @@ assert.equal(run('hzWind(5,null)'),true);
 assert.equal(run('hzWind(36,null)'),true);
 assert.equal(run('hzWind(28,null)'),false);
 
+const boltStarts=[[181,24,-1],[207,24,-1],[185,17,-1],[151,15,1],[185,19,1],[146,18,-1],[176,16,1],[150,16,-1],[124,19,-1],[105,20,1]];
+let boltIndex=0;
 const hasWindMarker=ops=>ops.some(a=>a[0]==='fillPolygon'&&a[1]===0x000055&&a[2][0][0]===80&&a[2][0][1]===31);
 for(const [scene,landmark] of [[1,0],[1,1],[2,0],[3,0],[4,0],[5,0],[6,0],[7,0],[8,0],[9,0]]) {
   const traces={};
@@ -211,6 +216,15 @@ for(const [scene,landmark] of [[1,0],[1,1],[2,0],[3,0],[4,0],[5,0],[6,0],[7,0],[
     assert.equal(dc.ops.filter(o=>o[0]==='drawBitmap').length,1,`${name} must preserve scene ${scene}`);
   }
   const ops=(k,n)=>traces[k].filter(o=>o[0]===n);
+  const [bx,by,bd]=boltStarts[boltIndex++];
+  const startsBolt=o=>o[0]==='drawLine'&&o[1]===0xffffff&&o[2]===bx&&o[3]===by&&o[4]===bx+3*bd;
+  assert.ok(traces.storm.some(startsBolt),`static bolt for scene ${scene}`);
+  assert.ok(traces.windAndStorm.some(startsBolt),`same static bolt when windy in scene ${scene}`);
+  for (const k of ['clear','wind','rain','fog','overcast','windAndRain','windAndSnow','hail','freezing']) {
+    assert.ok(!traces[k].some(startsBolt),`no bolt for ${k} in scene ${scene}`);
+  }
+  assert.ok(ops('storm','drawLine').some(o=>o[1]===0x5555aa&&o[2]===bx+bd&&o[3]===by));
+
   assert.notDeepEqual(ops('clear','drawBitmap'),ops('fog','drawBitmap'));
   assert.notDeepEqual(ops('clear','drawBitmap'),ops('overcast','drawBitmap'));
   assert.ok(ops('wind','drawLine').length>0);
@@ -218,12 +232,10 @@ for(const [scene,landmark] of [[1,0],[1,1],[2,0],[3,0],[4,0],[5,0],[6,0],[7,0],[
   for (const k of ['wind','windAndRain','windAndSnow','windAndStorm']) {
     assert.ok(hasWindMarker(traces[k]),`marker required for ${k} in scene ${scene}`);
   }
-  assert.ok(ops('windAndStorm','fillPolygon').some(o=>o[1]===0xffffaa));
   assert.ok(ops('windAndRain','drawLine').length>ops('wind','drawLine').length);
   assert.ok(ops('windAndSnow','fillRectangle').length>0);
   assert.ok(ops('snow','fillRectangle').length>0);
   assert.ok(ops('rain','drawLine').length>0);
-  assert.ok(ops('storm','fillPolygon').some(o=>o[1]===0xffffaa));
   assert.ok(ops('mix','drawLine').length>0 && ops('mix','fillRectangle').length>0);
   assert.ok(ops('ice','fillPolygon').length>0);
   assert.ok(ops('freezing','fillPolygon').length===ops('ice','fillPolygon').length);
@@ -251,4 +263,4 @@ for(let day=1;day<=30;day++){
  phases.add(moon[2]);
 }
 assert.equal(phases.size,8);
-console.log("PASS: 27 rendered fixtures, exact mirrored wind comparison; all 54 Garmin codes, 160 weather/landscape combinations, minutely bitmap reuse, celestial masking, circular layout, 21 geographic examples, data freshness, seasons and Moon phases.");
+console.log("PASS: 30 rendered fixtures; scene-specific static forked lightning and exact mirrored wind; all 54 Garmin codes, 160 weather/landscape combinations, minutely bitmap reuse, celestial masking, circular layout, 21 geographic examples, data freshness, seasons and Moon phases.");

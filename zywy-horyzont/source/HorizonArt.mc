@@ -65,6 +65,7 @@ class HorizonArt {
         }
         if (wk==2) { thinClouds(dc); }
         if (wk==3 || wk==6 || wk==7) { rain(dc,wind,windLeft,wk==6); }
+        if (wk==6) { lightning(dc,scene,landmark); }
         if (wk==4 || wk==7) { flakes(dc,wind,windLeft); }
         if (wk==9 || wk==10) { iceGlaze(dc,scene); }
         if (wk==10) { freezingRain(dc,wind,windLeft); }
@@ -150,9 +151,53 @@ class HorizonArt {
             var c=_night ? (i%2==0?0xAAAAFF:0x5555AA) : (i%4==0?0xFFFFFF:0xAAAAFF);
             line(dc,c,x,y,x+d,y+5+(i%4));
         }
-        if(storm) {
-            poly(dc,0xFFFFAA,[[193,24],[185,42],[192,42],[185,57],[207,37],[198,37],[203,24]]);
+    }
+    function lightning(dc,scene,landmark) {
+        // Scene-specific opening away from the city towers, castle, or tall
+        // trees. The branched stroke is fixed throughout the weather state.
+        var x=166; var y=19; var d=1; var h=43;
+        switch (scene) {
+            case 1: x=landmark==1 ? 207 : 181; y=24; d=-1; h=39; break;
+            case 2: x=185; y=17; d=-1; h=44; break;
+            case 3: x=151; y=15; d=1; h=44; break;
+            case 4: x=185; y=19; d=1; h=37; break;
+            case 5: x=146; y=18; d=-1; h=45; break;
+            case 6: x=176; y=16; d=1; h=42; break;
+            case 7: x=150; y=16; d=-1; h=40; break;
+            case 8: x=124; y=19; d=-1; h=39; break;
+            case 9: x=105; y=20; d=1; h=37; break;
         }
+        var a=(h*0.16).toNumber(); var b=(h*0.30).toNumber();
+        var c=(h*0.42).toNumber(); var e=(h*0.61).toNumber();
+        var f=(h*0.77).toNumber(); var g=(h*0.90).toNumber();
+        // Sparse lilac branches and narrow white main channel on a cool
+        // edge; static vector lines require no assets or animation ticks.
+        var fork=0xAAAAFF;
+        line(dc,fork,x+3*d,y+a,x-3*d,y+b);
+        line(dc,fork,x-3*d,y+b,x-11*d,y+c-2);
+        line(dc,fork,x-11*d,y+c-2,x-13*d,y+e-1);
+        line(dc,0x5555AA,x-7*d,y+c-1,x-16*d,y+c+4);
+        line(dc,fork,x+12*d,y+e,x+20*d,y+e+1);
+        line(dc,fork,x+20*d,y+e+1,x+25*d,y+f-1);
+        line(dc,0xAAAAFF,x+25*d,y+f-1,x+26*d,y+g-2);
+        line(dc,0x5555AA,x+20*d,y+e+1,x+24*d,y+e-3);
+        line(dc,fork,x+7*d,y+f,x+4*d,y+g);
+        line(dc,fork,x+4*d,y+g,x-2*d,y+g+2);
+        var edge=0x5555AA;
+        line(dc,edge,x+d,y,x+4*d,y+a);
+        line(dc,edge,x+4*d,y+a,x+3*d,y+b);
+        line(dc,edge,x+3*d,y+b,x+9*d,y+c);
+        line(dc,edge,x+9*d,y+c,x+13*d,y+e);
+        line(dc,edge,x+13*d,y+e,x+8*d,y+f);
+        line(dc,edge,x+8*d,y+f,x+10*d,y+g);
+        var core=0xFFFFFF;
+        line(dc,core,x,y,x+3*d,y+a);
+        line(dc,core,x+3*d,y+a,x+2*d,y+b);
+        line(dc,core,x+2*d,y+b,x+8*d,y+c);
+        line(dc,core,x+8*d,y+c,x+12*d,y+e);
+        line(dc,core,x+12*d,y+e,x+7*d,y+f);
+        line(dc,core,x+7*d,y+f,x+9*d,y+g);
+        line(dc,fork,x+9*d,y+g,x+6*d,y+h);
     }
     function flakes(dc,wind,windLeft) {
         var d=windLeft ? -3 : 3;

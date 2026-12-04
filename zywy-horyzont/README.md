@@ -1,4 +1,4 @@
-# Żywy Horyzont 1.2.2
+# Żywy Horyzont 1.2.3
 
 Osobna tarcza Connect IQ dla Garmin fēnix 7X Pro i wersji Solar bez Wi‑Fi.
 Solar Rings nie jest zależnością. Bez IMGW, serwera, ciągłych animacji
@@ -35,6 +35,7 @@ pomiar tętna sprzed maksymalnie 5 minut zamiast bieżącego odczytu.
 - **Pogoda:** wspólne warstwy na wszystkich 9 krajobrazach, w tym nad
   jeziorami i w Tatrach. Deszcz, śnieg, deszcz ze śniegiem, mgła, burza,
   grad, granulki lodu, sam lód oraz marznący deszcz mają odrębne efekty.
+  Burza ma statyczny, rozgałęziony piorun osobno pozycjonowany w każdym kadrze.
   Grad to większe jasne kulki, lód to błyski na pierwszym planie, a
   marznący deszcz dodaje do nich ukośne, lodowoniebieskie smugi.
   Wiatr pojawia się od 8 m/s (ok. 29 km/h) lub po bieżącym statusie

@@ -2,7 +2,7 @@
 <iq:manifest xmlns:iq="http://www.garmin.com/xml/connectiq" version="3">
     <iq:application id="BA75AE3829A74744AB5EDBD625777F04" type="watchface"
         entry="HorizonApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon"
-        version="1.2.2" minSdkVersion="5.0.0">
+        version="1.2.3" minSdkVersion="5.0.0">
         <iq:products>
             <iq:product id="fenix7xpro"/>
             <iq:product id="fenix7xpronowifi"/>
