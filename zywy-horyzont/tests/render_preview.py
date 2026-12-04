@@ -44,7 +44,10 @@ def raster(ops):
             im.paste(target,xy); target=im; xy=(0,0)
             continue
         c=rgb(color); draw=ImageDraw.Draw(target)
-        if op=='drawText':
+        if op=='drawBitmap':
+            x,y,name=a
+            target.paste(Image.open(ROOT/'build-landscapes'/'resources'/f'{name}.png').convert('RGB'),(x,y))
+        elif op=='drawText':
             x,y,font,s,flags=a
             height,glyphs=FONTS[font]
             width=sum(glyphs[ch][3] for ch in s)

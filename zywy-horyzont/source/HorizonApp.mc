@@ -48,7 +48,8 @@ function hzSceneAt(lat,lon) {
 function hzWeatherKind(c) {
     if (c == null) { return 0; } // neutral sky, not a claim of clear conditions
     if (c == 0 || c == 23 || c == 40) { return 1; }
-    if (c == 1 || c == 2 || c == 5 || c == 22 || c == 52) { return 2; }
+    if (c == 1 || c == 5 || c == 22 || c == 52) { return 2; }
+    if (c == 2 || c == 20) { return 8; } // no clear sun in mostly/fully cloudy skies
     if (c == 8 || c == 9 || c == 29 || c == 33 || c == 39) { return 5; }
     if (c == 6 || c == 12) { return 6; }
     if (c == 4 || c == 16 || c == 17 || c == 48) { return 4; }

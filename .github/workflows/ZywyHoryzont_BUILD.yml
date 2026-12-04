@@ -14,12 +14,16 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare artwork tools
+        shell: bash
+        run: python3 -m pip install --disable-pip-version-check Pillow==11.3.0
       - name: Validate project
         shell: bash
         run: |
           set -euo pipefail
           test -s zywy-horyzont/monkey.jungle
           python3 -c 'import xml.etree.ElementTree as ET; ET.parse("zywy-horyzont/manifest.xml")'
+          (cd zywy-horyzont && python3 scripts/make_landscapes.py)
           node zywy-horyzont/tests/render_trace.cjs
           if [ -d zywy-horyzont/tests ]; then
             (cd zywy-horyzont && python3 -m unittest discover -s tests -p 'test_*.py' -v)

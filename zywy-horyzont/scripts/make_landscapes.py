@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Build indexed artwork for the 64-color Fēnix MIP panel from the originals.
+
+All output is disposable. Only original landscape masters and optionally
+skyline.json (14 equal spans across the viewport) are inputs kept in Git.
+"""
+from pathlib import Path
+from math import exp, sin
+from PIL import Image
+import argparse
+import json
+
+ROOT = Path(__file__).resolve().parents[1]
+W, H = 280, 118
+SCENES = ('city', 'town', 'mountains', 'coast', 'fields')
+# Order: spring, summer, autumn, winter. Phase: night, dawn, day, sunset.
+# Atmosphere: normal, cloud/rain, fog, snow.
+BASE_SKYLINES = {
+    # Conservative default. Use skyline.json when the artwork silhouette varies.
+    'city': [61,61,61,58,58,52,48,48,55,54,57,58,62,62],
+    'town': [46,48,54,57,55,53,52,51,53,56,59,57,56,49],
+    'mountains': [46,43,47,55,50,45,46,48,53,56,55,59,55,46],
+    'coast': [48,57,63,64,65,66,66,66,66,66,66,66,66,66],
+    'fields': [48,49,56,61,66,66,65,63,61,60,55,56,56,54],
+}
+PALETTE = tuple((r,g,b) for r in (0,85,170,255) for g in (0,85,170,255) for b in (0,85,170,255))
+# Small ordered dither, only in the picture layer. Text is crisp one-bit.
+DITHER = (0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5)
+PAL_LINEAR = [channel for rgb in PALETTE for channel in rgb] + [0]*(768-64*3)
+
+def read_skyline(artdir):
+    p=artdir/'skyline.json'
+    encoded=json.loads(p.read_text()) if p.is_file() else {}
+    for key,vals in encoded.items():
+        if not isinstance(vals,list) or len(vals)!=14 or any(not isinstance(v,int) or not 0<=v<=100 for v in vals):
+            raise ValueError(f'Skyline {key}: expected 14 integer cutoffs in y=0..100')
+    return {**BASE_SKYLINES, **encoded}
+
+def open_master(p):
+    im=Image.open(p)
+    if im.size != (W,H): raise ValueError(f'{p.name}: expected {W}×{H}, got {im.size}')
+    if im.convert('RGBA').getchannel('A').getextrema() != (255,255): raise ValueError(f'{p.name}: art must be opaque')
+    im=im.convert('RGB')
+    return list(im.get_flattened_data() if hasattr(im,'get_flattened_data') else im.getdata())
+
+def sstep(v):
+    v=max(0.0,min(1.0,v))
+    return v*v*(3.0-2.0*v)
+
+def grade(rgb, prepared, season, phase, atmosphere, original_fog=False):
+    output=bytearray(W*H)
+    for i, (src, position) in enumerate(zip(rgb,prepared)):
+        sr,sg,sb = src
+        x,y,sky,falloff,bayer,lowmist,fog,stratum = position
+        luma=(sr*3+sg*5+sb*2)/10.
+        tree=(1.0-sky)*max(0.0,min(1.0,(sg-sr+6)/42.0,(sg-sb+14)/40.0))
+        autumn_tree=tree if tree>0 else (0.25 if sky<0.20 and sr>sg+20 and sg>sb+7 else 0)
+        if season==0: # selectively warms foliage, roofs retain their color
+            r,g,b=sr+tree*5,sg+tree*25,sb+tree*8
+        elif season==2 and not original_fog:
+            r,g,b=sr+autumn_tree*45,sg-autumn_tree*9,sb-autumn_tree*19
+        elif season==3:
+            winter=(0.11+0.29*stratum+0.24*tree)*max(0,min(1,(luma-27)/102))*(1-sky*0.75)
+            r,g,b=sr*(1-winter)+185*winter,sg*(1-winter)+216*winter,sb*(1-winter)+241*winter
+        else: r,g,b=sr,sg,sb
+        if original_fog:
+            # The custom illustration already contains real fog and copper
+            # windows. Keep its lighting structure, rather than frosting it.
+            if phase==0: r,g,b=r*0.50+1,g*0.57+3,b*0.74+12
+            elif phase==2: r,g,b=r*0.97+16,g*1.05+25,b*1.02+11
+            elif phase==1: r,g,b=r*0.94+6,g*1.02+10,b*1.05+7
+            else: r,g,b=r*1.04+6,g*1.02+6,b+4
+            if y>54 and sr>151 and sr>sg+18 and sg>sb+26:
+                r+=16;g+=9
+        else:
+            if phase==0: # reflective MIP still needs enough contrast at night
+                r,g,b=r*0.40, g*0.44+4, b*0.63+18
+                r*=1-0.44*sky;g*=1-0.31*sky;b=b*(1-0.17*sky)+10*sky
+                if sky<0.20 and sr>sg+13 and sg>sb+28 and sr>152:
+                    r+=51;g+=22
+            elif phase==1 or phase==3:
+                warm=falloff * ((1.0-x) if phase==1 else x)
+                if phase==1:
+                    rs,gs,bs=r*0.68+125*warm+24,g*0.78+29*warm,b*0.82+20-22*warm
+                else:
+                    rs,gs,bs=r*0.50+200*warm+45,g*0.58+45*warm,b*0.62+24-102*warm
+                r=(r*0.83+34*warm)*(1-sky)+rs*sky
+                g=(g*0.77+12*warm)*(1-sky)+gs*sky
+                b=(b*0.85+4)*(1-sky)+bs*sky
+            elif sky>0.0:
+                r=r*(1-0.15*sky)+9*sky;g=g*(1-0.06*sky)+6*sky;b=b*(1-0.04*sky)+13*sky
+            elif atmosphere==0:
+                r*=1.02;g*=1.02;b*=1.02
+            if atmosphere==1:
+                cloudy=0.36+sky*(0.30+0.06*lowmist)
+                l=(r*3+g*5+b*2)/10.
+                r=r*(1-cloudy)+l*cloudy-4; g=g*(1-cloudy)+l*cloudy; b=b*(1-cloudy)+(l+16)*cloudy
+                if phase!=0 and sky>0.0:
+                    tint=0.24*sky
+                    r=r*(1-tint)+118*tint;g=g*(1-tint)+127*tint;b=b*(1-tint)+143*tint
+            elif atmosphere==2:
+                mix=0.13+0.64*fog+0.11*lowmist+0.08*sky
+                if phase==0: tr,tg,tb=62,73,102;mix*=0.56
+                elif phase==1 or phase==3: tr,tg,tb=159+(falloff*21),166,187
+                else: tr,tg,tb=161,177,190
+                r=r*(1-mix)+tr*mix;g=g*(1-mix)+tg*mix;b=b*(1-mix)+tb*mix
+            elif atmosphere==3:
+                ground=max(0.05,min(0.80,0.12+0.41*stratum+(luma-45)/295.))
+                mix=ground+(0.31-ground)*sky
+                tr,tg,tb=217-42*sky,230-43*sky,245-40*sky
+                if phase==0: tr,tg,tb=(72,101,132);mix*=0.71
+                r=r*(1-mix)+tr*mix;g=g*(1-mix)+tg*mix;b=b*(1-mix)+tb*mix
+        bayer=42.5+(bayer-42.5)*(0.35 if original_fog else 1.0)
+        ri=max(0,min(3,int((r+bayer)/85.)))
+        gi=max(0,min(3,int((g+bayer)/85.)))
+        bi=max(0,min(3,int((b+bayer)/85.)))
+        output[i]=(ri<<4)|(gi<<2)|bi
+    return output
+
+def geom(pixels, scene):
+    # The conservative skyline used by the watch should not be a color mask:
+    # its 20-px sampling would introduce rectangular seams. Distinguish open
+    # daylight sky by the original cyan hue, and blend rather than cut off.
+    ceiling={'city':64,'krakow':74,'town':36,'town-fog':43,'mountains':37,'coast':44,'fields':41}[scene]
+    result=[]
+    for y in range(H):
+        altitude=(1.0 if y<ceiling-4 else sstep((ceiling+2-y)/6.))
+        for x in range(W):
+            sr,sg,sb=pixels[y*W+x]
+            sky=altitude*sstep((sb-187)/50.)*sstep((sg-134)/51.)*sstep((sb-sr-58)/84.)
+            falloff=max(0.,min(1.,(y+24.)/(ceiling+8.)))
+            cx=x/279.
+            s=sin(cx*10.)
+            lowmist=exp(-0.5*((y-(ceiling+16+6*s))/13.)**2)
+            fog=max(exp(-0.5*((y-(67+4*sin(cx*5.+1.3)))/6.7)**2)*0.85,
+                    exp(-0.5*((y-(96+3*s))/5.)**2)*0.94)
+            stratum=max(0.,min(1.,(y-ceiling)/41.))
+            bayer=42.5+(DITHER[(y%4)*4+x%4]-7.5)*(0.21+0.49*(1-sky))
+            result.append((cx,y,sky,falloff,bayer,lowmist,fog,stratum))
+    return result
+
+def ordinal(scene, season, phase, atmosphere):
+    return ((scene*4+season)*4+phase)*4+atmosphere
+
+def generate(artdir,outdir):
+    scenes=list(SCENES)
+    if (artdir/'krakow.png').is_file(): scenes.append('krakow')
+    skylines=read_skyline(artdir)
+    masters={name:open_master(artdir/f'{name}.png') for name in scenes}
+    fog_master=open_master(artdir/'town-fog.png') if (artdir/'town-fog.png').is_file() else None
+    resources=outdir/'resources'
+    src=outdir/'source'
+    resources.mkdir(parents=True,exist_ok=True)
+    src.mkdir(exist_ok=True)
+    for artifact in resources.glob('Landscape_*.png'):
+        if artifact.stem.removeprefix('Landscape_').isdigit(): artifact.unlink()
+    decls=['<drawables>']
+    funcs=['// Generated from the packaged image variants. Do not edit.',
+           'function hzPremiumResource(key) {',
+           '    switch (key) {']
+    for id_,scene in enumerate(scenes):
+        pos=geom(masters[scene],scene)
+        fog_pos=geom(fog_master,'town-fog') if scene=='town' and fog_master else None
+        for season in range(4):
+            for phase in range(4):
+                for atm in range(4):
+                    key=ordinal(id_,season,phase,atm)
+                    name=f'Landscape_{key:03}'
+                    if atm==2 and fog_pos:
+                        data=grade(fog_master,fog_pos,season,phase,atm,original_fog=True)
+                    else:
+                        data=grade(masters[scene],pos,season,phase,atm)
+                    pm=Image.frombytes('P',(W,H),bytes(data))
+                    pm.putpalette(PAL_LINEAR)
+                    pm.save(resources/(name+'.png'),optimize=True,bits=8)
+                    decls.append(f'  <bitmap id="{name}" filename="{name}.png" compress="true" dithering="none"/>')
+                    funcs.append(f'        case {key}: return Rez.Drawables.{name};')
+    decls.append('</drawables>')
+    funcs.extend(
+        ['    }','    return Rez.Drawables.Landscape_000;', '}',
+         'function hzPremiumScene(scene,landmark) {',
+         *( ['    if (scene==1 && landmark==1) { return 5; }'] if len(scenes)>5 else []),
+         '    return scene>=1 && scene<=5 ? scene-1 : 4;',
+         '}',
+         'function hzPremiumSkyline(scene,isFog) {'])
+    if fog_master: funcs.append(f'    if (scene==1 && isFog) {{ return {json.dumps(skylines.get("town-fog",skylines["town"]))}; }}')
+    funcs.append('    switch(scene) {')
+    for idx,sc in enumerate(scenes):
+        funcs.append(f'        case {idx}: return {json.dumps(skylines.get(sc,skylines["city"]))};')
+    funcs+=['    }', f'    return {json.dumps(skylines["fields"])};', '}']
+    (resources/'landscapes.xml').write_text('\n'.join(decls)+'\n')
+    (src/'HorizonPremiumAssets.mc').write_text('\n'.join(funcs)+'\n')
+    print(f'Generated {len(scenes)*64} indexed bitmaps from {len(scenes)} landscapes'
+          f' ({sum(p.stat().st_size for p in resources.glob("*.png"))} PNG bytes)')
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--assets', type=Path, default=ROOT/'resources'/'landscapes')
+    parser.add_argument('--output', type=Path, default=ROOT/'build-landscapes')
+    p=parser.parse_args()
+    generate(p.assets,p.output)
+
+if __name__=='__main__': main()
