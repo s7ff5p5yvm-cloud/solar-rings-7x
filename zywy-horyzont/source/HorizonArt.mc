@@ -70,7 +70,10 @@ class HorizonArt {
         if (wk==10) { freezingRain(dc,wind,windLeft); }
         if (wk==11 || wk==12) { pellets(dc,wind,windLeft,wk==11); }
         if (wk==13) { dryHaze(dc,wind,windLeft); }
-        if (wind) { gust(dc,scene,windLeft,wk); }
+        if (wind) {
+            gust(dc,scene,windLeft,wk);
+            windMarker(dc);
+        }
         dc.clearClip();
     }
     function skyline(x) {
@@ -213,26 +216,98 @@ class HorizonArt {
             fill(dc,c,x-(windLeft?w:0),y,w,1);
         }
     }
+    function windCrest(dc,x,y,d,w) {
+        // A short, shaped breaking crest rather than a thin straight scratch.
+        // Mirrored geometry carries the wind direction even during rain.
+        var shadow=_night ? 0x0055AA : 0x005555;
+        var white=_night ? 0xAAAAFF : 0xFFFFFF;
+        var tint=_night ? 0x5555AA : 0xAAFFFF;
+        poly(dc,shadow,[[x-3*d,y+3],[x+(w+3)*d,y+2],[x+(w+7)*d,y+4],[x+2*d,y+5]]);
+        poly(dc,white,[[x,y],[x+(w-7)*d,y-1],[x+(w-3)*d,y-4],
+            [x+(w+2)*d,y-3],[x+(w+5)*d,y-1],[x+(w+1)*d,y],[x+w*d,y+1],[x+3*d,y+1]]);
+        line(dc,tint,x-4*d,y+2,x+4*d,y+2);
+        fill(dc,tint,x+(w+6)*d,y-3,2,1);
+    }
+    function windGrass(dc,x,y,d,tall) {
+        var ink=0x005500;
+        var dark=_night ? 0x000000 : 0x005555;
+        var light=_night ? 0xAAAAAA : 0xFFFFAA;
+        // Three foreground stalks lean together. The stalk ends and stems
+        // change direction without moving the base of the shore planting.
+        for(var i=0;i<3;i++) {
+            var bx=x+(i-1)*7;
+            var height=tall-i*5;
+            var kx=bx+7*d;
+            var ky=y-height/2;
+            var ex=bx+(21-i*3)*d;
+            var ey=y-height;
+            poly(dc,dark,[[bx-2,y],[bx+2,y],[kx+2,ky],[ex+2,ey],[ex-1,ey-2],[kx-2,ky-1]]);
+            line(dc,light,bx,y-2,kx,ky);
+            line(dc,light,kx,ky,ex,ey);
+            poly(dc,ink,[[kx,ky],[kx+10*d,ky-3],[kx+14*d,ky-1],[kx+4*d,ky+1]]);
+            poly(dc,light,[[ex-3*d,ey+1],[ex+4*d,ey-2],[ex+7*d,ey-2],[ex+2*d,ey+1]]);
+        }
+    }
+    function windFlag(dc,x,y,d) {
+        var white=_night ? 0xAAAAAA : 0xFFFFFF;
+        var red=_night ? 0xAA5555 : 0xFF5555;
+        line(dc,0x000000,x-1,y,x-1,y+27);
+        line(dc,white,x,y,x,y+26);
+        poly(dc,white,[[x,y],[x+9*d,y-2],[x+19*d,y],[x+25*d,y-2],
+                       [x+25*d,y+3],[x+19*d,y+5],[x+9*d,y+3],[x,y+5]]);
+        poly(dc,red,[[x,y+5],[x+9*d,y+3],[x+19*d,y+5],[x+25*d,y+3],
+                     [x+25*d,y+8],[x+19*d,y+10],[x+9*d,y+8],[x,y+10]]);
+    }
+    function windStreak(dc,x,y,d,w) {
+        var bright=_night ? 0xAAAAAA : 0xFFFFAA;
+        var soft=_night ? 0x5555AA : 0xAAFFFF;
+        line(dc,bright,x,y,x+(w-7)*d,y);
+        line(dc,bright,x+(w-7)*d,y,x+(w-3)*d,y-2);
+        line(dc,soft,x+3*d,y+2,x+(w-2)*d,y+2);
+        fill(dc,bright,x+w*d,y-3,2,1);
+    }
+    function windMarker(dc) {
+        // Fixed weather mark, not a directional arrow or a warning badge.
+        // Positioned away from the lightning and below the round screen edge.
+        poly(dc,0x000000,[[79,30],[104,30],[109,34],[109,46],[104,50],[79,50],[75,46],[75,34]]);
+        poly(dc,0x000055,[[80,31],[103,31],[108,35],[108,45],[103,49],[80,49],[76,45],[76,35]]);
+        var paper=0xAAFFFF;
+        line(dc,paper,80,40,96,40); line(dc,paper,80,41,95,41);
+        line(dc,paper,96,40,100,38); line(dc,paper,100,38,100,35);
+        line(dc,paper,100,35,97,34); line(dc,paper,97,34,94,35);
+        line(dc,paper,85,36,93,36);
+        line(dc,paper,84,44,98,44); line(dc,paper,84,45,97,45);
+        line(dc,paper,98,44,102,46); line(dc,paper,102,46,105,44);
+    }
     function gust(dc,scene,left,wk) {
-        if (scene==4 || scene==6 || scene==7) {
-            // Sea has whitecaps; lakes get shorter, less bright water ripples.
-            var sea=scene==4;
-            var top=sea ? 48 : (scene==6 ? 62 : 71);
-            for(var i=0;i<(sea ? 10 : 7);i++){
-                var px=(sea ? 70 : 125)+(i*57+23)%(sea ? 186 : 92);
-                var py=top+(i*11)%(sea ? 24 : 15);
-                var c=_night ? 0x5555AA : (sea ? 0xFFFFFF : 0xAAFFFF);
-                line(dc,c,px,py,px+(sea ? 4 : 2)+(i*9)%(sea ? 10 : 6),py);
-            }
-        } else if (wk!=3 && wk!=4 && wk!=6 && wk!=7 && wk!=10 && wk!=11 && wk!=12) {
-            var d=left ? -1 : 1;
-            var c=_night ? 0xAAAAFF : 0xFFFFAA;
-            for(var j=0;j<6;j++){
-                var x=59+(j*57)%165;
-                var y=82+(j*17)%22;
-                line(dc,c,x,y,x+4*d,y-1);
-                line(dc,c,x+4*d,y-1,x+8*d,y-1);
-            }
+        var d=left ? -1 : 1;
+        if (scene==4) {
+            windCrest(dc,119,51,d,20);
+            windCrest(dc,174,62,d,25);
+            windCrest(dc,218,58,d,19);
+            windCrest(dc,151,72,d,23);
+            windCrest(dc,207,75,d,20);
+            windGrass(dc,61,116,d,35);
+        } else if (scene==6) {
+            // Reserve room beside the Mazury pier; don't paint on the boards.
+            windCrest(dc,161,67,d,19);
+            windCrest(dc,197,75,d,22);
+            windCrest(dc,176,90,d,24);
+            windCrest(dc,154,101,d,18);
+            windGrass(dc,left ? 57 : 227,116,d,33);
+        } else if (scene==7) {
+            windCrest(dc,115,74,d,21);
+            windCrest(dc,178,78,d,23);
+            windCrest(dc,146,91,d,24);
+            windCrest(dc,199,97,d,22);
+            windCrest(dc,130,103,d,16);
+            windGrass(dc,left ? 60 : 220,117,d,35);
+        } else {
+            if (scene==1 || scene==2) { windFlag(dc,200,83,d); }
+            else { windGrass(dc,left ? 65 : 214,117,d,31); }
+            windStreak(dc,111,85,d,22);
+            windStreak(dc,144,99,d,27);
+            if (wk==1 || wk==2 || wk==5 || wk==8) { windStreak(dc,177,75,d,20); }
         }
     }
 }

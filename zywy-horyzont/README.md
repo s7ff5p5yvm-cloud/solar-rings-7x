@@ -1,4 +1,4 @@
-# Żywy Horyzont 1.2.1
+# Żywy Horyzont 1.2.2
 
 Osobna tarcza Connect IQ dla Garmin fēnix 7X Pro i wersji Solar bez Wi‑Fi.
 Solar Rings nie jest zależnością. Bez IMGW, serwera, ciągłych animacji
@@ -38,9 +38,12 @@ pomiar tętna sprzed maksymalnie 5 minut zamiast bieżącego odczytu.
   Grad to większe jasne kulki, lód to błyski na pierwszym planie, a
   marznący deszcz dodaje do nich ukośne, lodowoniebieskie smugi.
   Wiatr pojawia się od 8 m/s (ok. 29 km/h) lub po bieżącym statusie
-  wiatru w Garmin Weather. Po wodzie idą drobne zmarszczki (na morzu
-  białe grzywy), na lądzie zmienia się kąt opadu lub pojawiają się
-  krótkie smugi. Nie ma pracy w tle ani animacji co sekundę.
+  wiatru w Garmin Weather. Wiatr jest wyraźnie widoczny jako jasne
+  grzywy na wodzie i pochylone trawy albo flaga na lądzie. Na każdym
+  krajobrazie, także podczas opadu, widać mały znak wiatru na niebie. Kierunek
+  efektu odbija się w lewo/prawo. Efekty pozostają widoczne w opadach,
+  których smugi też reagują na wiatr. Nie ma pracy w tle ani animacji
+  co sekundę.
   Dane obserwacji starsze niż trzy godziny znikają; szansa opadu lub
   burzy nie oznacza zjawiska już trwającego. To ilustracja bieżącego
   raportu Garmin, nie ostrzeżenie IMGW ani potwierdzenie śliskości.

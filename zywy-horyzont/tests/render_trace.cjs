@@ -21,8 +21,8 @@ function transpile(s){
   .replace(/\bAppBase\.initialize\(\);/g,'super.initialize?.();')
   .replace(/\b(_[A-Za-z][A-Za-z0-9]*)\b/g,(a,_,offset,str)=>/^    $/.test(str.slice(str.lastIndexOf('\n',offset)+1,offset))?a:'this.'+a)
   .replace(/\{\s*:period=>new Time.Duration\((\d+)\),\s*:order=>History.ORDER_NEWEST_FIRST\s*\}/g,'({period:$1})')
-  .replace(/\b(syncClock|syncScenery|syncBody|syncSky|displayData|label|fit|iconHeart|iconSteps|iconBattery|fill|circle|poly|line|moon|sun|stars|skyLine|glimmer|thinClouds|rain|flakes|iceGlaze|freezingRain|pellets|dryHaze|gust)\(dc,/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
-  .replace(/\b(stars|thinClouds)\(dc\)/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
+  .replace(/\b(syncClock|syncScenery|syncBody|syncSky|displayData|label|fit|iconHeart|iconSteps|iconBattery|fill|circle|poly|line|moon|sun|stars|skyLine|glimmer|thinClouds|rain|flakes|iceGlaze|freezingRain|pellets|dryHaze|windCrest|windGrass|windFlag|windStreak|gust)\(dc,/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
+  .replace(/\b(stars|thinClouds|windMarker)\(dc\)/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
   .replace(/\b(skyline|skyMotion)\(/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
   .replace(/\b(syncClock|syncScenery|syncBody|syncSky|displayData)\(/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset).trim()===''||str.slice(offset-5,offset)==='this.'?a:'this.'+a);
 }
@@ -69,7 +69,9 @@ const fixtures=[
  ['mazury-marznacy-deszcz',6,0,11,10,true,false,2,-1,-1,-1,-1,0,'12:22','PT 27 LIS','67','6 200','71','0°','-4°',86,'3:30',false],
  ['mazury-burza',6,0,7,6,true,true,2,-1,-1,-1,-1,0,'16:47','PT 10 LIP','78','6 370','64','+21°','+19°',80,'4:26',false],
  ['mazury-snieg',6,0,1,4,false,false,2,-1,-1,-1,-1,0,'09:24','PT 9 STY','65','3 450','83','-5°','-8°',90,'6:54',false],
- ['czorsztyn-wiatr',7,0,8,1,true,true,2,195,36,-1,-1,0,'13:58','SB 15 SIE','72','9 883','70','+25°','+23°',81,'6:43',false],
+ ['czorsztyn-spokojnie',7,0,8,1,false,true,2,195,36,-1,-1,0,'13:58','SB 15 SIE','72','9 883','70','+25°','+23°',81,'6:43',false],
+ ['czorsztyn-wiatr-lewo',7,0,8,1,true,true,2,195,36,-1,-1,0,'13:58','SB 15 SIE','72','9 883','70','+25°','+23°',81,'6:43',false],
+ ['czorsztyn-wiatr-prawo',7,0,8,1,true,false,2,195,36,-1,-1,0,'13:58','SB 15 SIE','72','9 883','70','+25°','+23°',81,'6:43',false],
  ['czorsztyn-grad',7,0,7,11,true,false,2,-1,-1,-1,-1,0,'15:16','PT 10 LIP','91','16 101','40','+12°','+9°',79,'6:31',false],
  ['las-lod',9,0,11,9,false,false,1,-1,-1,-1,-1,0,'07:31','PT 27 LIS','64','2 495','81','-2°','-5°',92,'8:23',false],
  ['layout-extremes',2,0,12,6,true,true,0,-1,-1,-1,-1,0,'23:58','ŚR 30 WRZ','199','99 999','100','+39°','-40°',100,'18:33',true],
@@ -119,6 +121,30 @@ for(const fixture of fixtures){
   if (a.x<b.x&&a.y===b.y) assert.ok(a.right+3<b.left,`${id}: overlaps ${a.value} and ${b.value}`);
  }
  all[id]=dc.ops;
+}
+// Wind comparison has the same bitmap, clock, sky and statistics. The
+// crest vertices mirror at fixed anchor x; do not rely on flight direction
+// merely changing thin rain streaks.
+const calm=all['czorsztyn-spokojnie'];
+const west=all['czorsztyn-wiatr-lewo'];
+const east=all['czorsztyn-wiatr-prawo'];
+const select=(items,ops)=>items.filter(k=>ops.includes(k[0]));
+assert.deepEqual(select(calm,['drawBitmap','drawText']),select(west,['drawBitmap','drawText']));
+assert.deepEqual(select(calm,['drawBitmap','drawText']),select(east,['drawBitmap','drawText']));
+assert.equal(select(calm,['fillPolygon']).filter(a=>a[1]===0xffffff).length,0);
+const wCrews=select(west,['fillPolygon']).filter(a=>a[1]===0xffffff);
+const eCrews=select(east,['fillPolygon']).filter(a=>a[1]===0xffffff);
+assert.equal(wCrews.length,5);
+assert.equal(eCrews.length,5);
+for(let crest=0;crest<5;crest++){
+ const polyA=wCrews[crest][2],polyB=eCrews[crest][2];
+ const anchor=polyA[0][0];
+ assert.equal(anchor,polyB[0][0]);
+ assert.ok(Math.max(...polyA.map(row=>row[0]))-Math.min(...polyA.map(row=>row[0]))>=20);
+ for(let point=0;point<polyA.length;point++){
+  assert.equal(polyA[point][0]+polyB[point][0],anchor*2);
+  assert.equal(polyA[point][1],polyB[point][1]);
+ }
 }
 if(process.argv[2]) fs.writeFileSync(process.argv[2],JSON.stringify(all));
 const run=(expr)=>vm.runInContext(expr,environment);
@@ -170,11 +196,13 @@ assert.equal(run('hzWind(5,null)'),true);
 assert.equal(run('hzWind(36,null)'),true);
 assert.equal(run('hzWind(28,null)'),false);
 
+const hasWindMarker=ops=>ops.some(a=>a[0]==='fillPolygon'&&a[1]===0x000055&&a[2][0][0]===80&&a[2][0][1]===31);
 for(const [scene,landmark] of [[1,0],[1,1],[2,0],[3,0],[4,0],[5,0],[6,0],[7,0],[8,0],[9,0]]) {
   const traces={};
   for(const [name,wk,wind] of [
     ['clear',1,false],['wind',1,true],['overcast',8,false],
     ['rain',3,false],['snow',4,false],['fog',5,false],['storm',6,false],
+    ['windAndRain',3,true],['windAndSnow',4,true],['windAndStorm',6,true],
     ['mix',7,false],['ice',9,false],['freezing',10,false],['hail',11,false],['sleet',12,false],['haze',13,false],
   ]) {
     const dc=recorder();
@@ -186,6 +214,13 @@ for(const [scene,landmark] of [[1,0],[1,1],[2,0],[3,0],[4,0],[5,0],[6,0],[7,0],[
   assert.notDeepEqual(ops('clear','drawBitmap'),ops('fog','drawBitmap'));
   assert.notDeepEqual(ops('clear','drawBitmap'),ops('overcast','drawBitmap'));
   assert.ok(ops('wind','drawLine').length>0);
+  assert.ok(!hasWindMarker(traces.clear) && !hasWindMarker(traces.storm));
+  for (const k of ['wind','windAndRain','windAndSnow','windAndStorm']) {
+    assert.ok(hasWindMarker(traces[k]),`marker required for ${k} in scene ${scene}`);
+  }
+  assert.ok(ops('windAndStorm','fillPolygon').some(o=>o[1]===0xffffaa));
+  assert.ok(ops('windAndRain','drawLine').length>ops('wind','drawLine').length);
+  assert.ok(ops('windAndSnow','fillRectangle').length>0);
   assert.ok(ops('snow','fillRectangle').length>0);
   assert.ok(ops('rain','drawLine').length>0);
   assert.ok(ops('storm','fillPolygon').some(o=>o[1]===0xffffaa));
@@ -216,4 +251,4 @@ for(let day=1;day<=30;day++){
  phases.add(moon[2]);
 }
 assert.equal(phases.size,8);
-console.log("PASS: 25 rendered fixtures; all 54 Garmin codes, 130 weather/landscape combinations, minutely bitmap reuse, celestial masking, circular layout, 21 geographic examples, data freshness, seasons and Moon phases.");
+console.log("PASS: 27 rendered fixtures, exact mirrored wind comparison; all 54 Garmin codes, 160 weather/landscape combinations, minutely bitmap reuse, celestial masking, circular layout, 21 geographic examples, data freshness, seasons and Moon phases.");
