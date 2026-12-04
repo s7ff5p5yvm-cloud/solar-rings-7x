@@ -1,0 +1,11 @@
+<strings>
+  <string id="AppName">Żywy Horyzont</string>
+  <string id="Scene">Krajobraz</string>
+  <string id="Auto">Auto (Garmin Weather)</string>
+  <string id="City">Duże miasto</string>
+  <string id="Hills">Górskie miasteczko</string>
+  <string id="Mountains">Góry i las</string>
+  <string id="Coast">Wybrzeże</string>
+  <string id="Fields">Pola i niziny</string>
+  <string id="Sky">Słońce i Księżyc</string>
+</strings>

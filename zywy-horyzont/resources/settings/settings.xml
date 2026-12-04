@@ -1,0 +1,10 @@
+<settings>
+  <setting propertyKey="@Properties.scene" title="@Strings.Scene">
+    <settingConfig type="list">
+      <listEntry value="0">@Strings.Auto</listEntry><listEntry value="1">@Strings.City</listEntry>
+      <listEntry value="2">@Strings.Hills</listEntry><listEntry value="3">@Strings.Mountains</listEntry>
+      <listEntry value="4">@Strings.Coast</listEntry><listEntry value="5">@Strings.Fields</listEntry>
+    </settingConfig>
+  </setting>
+  <setting propertyKey="@Properties.showSky" title="@Strings.Sky"><settingConfig type="boolean"/></setting>
+</settings>

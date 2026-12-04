@@ -1,0 +1,5 @@
+<fonts>
+  <font id="Clock" filename="clock.fnt" antialias="false"/>
+  <font id="Stat" filename="stat.fnt" antialias="false"/>
+  <font id="Small" filename="small.fnt" antialias="false"/>
+</fonts>

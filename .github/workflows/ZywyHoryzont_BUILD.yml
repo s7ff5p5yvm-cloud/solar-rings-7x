@@ -1,0 +1,62 @@
+name: "Zywy Horyzont CIQ"
+on:
+  push:
+    branches: [zywy-horyzont]
+    paths:
+      - "zywy-horyzont/**"
+      - ".github/workflows/ZywyHoryzont_BUILD.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate project
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s zywy-horyzont/monkey.jungle
+          python3 -c 'import xml.etree.ElementTree as ET; ET.parse("zywy-horyzont/manifest.xml")'
+          node zywy-horyzont/tests/render_trace.cjs
+          if [ -d zywy-horyzont/tests ]; then
+            (cd zywy-horyzont && python3 -m unittest discover -s tests -p 'test_*.py' -v)
+          fi
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: DuckSoft/setup-connectiq-actions@v1
+        with:
+          sdk-version: '9.3.0'
+          install-devices: 'true'
+      - name: Restore persistent Garmin signing key
+        env:
+          GARMIN_RELEASE_KEY: ${{ secrets.CONNECTIQ_DEVELOPER_KEY_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$GARMIN_RELEASE_KEY" || { echo 'Missing CONNECTIQ_DEVELOPER_KEY_BASE64'; exit 1; }
+          umask 077
+          printf '%s' "$GARMIN_RELEASE_KEY" | base64 -d > "$RUNNER_TEMP/key.der"
+      - name: Build and export the Garmin watch face
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          monkeyc -f zywy-horyzont/monkey.jungle -d fenix7xpro -o dist/ZywyHoryzont_Fenix7XPro.prg -y "$RUNNER_TEMP/key.der" -w -O 2
+          monkeyc -f zywy-horyzont/monkey.jungle -d fenix7xpronowifi -o dist/ZywyHoryzont_Fenix7XPro_NoWiFi.prg -y "$RUNNER_TEMP/key.der" -w -O 2
+          monkeyc -e -f zywy-horyzont/monkey.jungle -o dist/ZywyHoryzont_Fenix7XPro.iq -y "$RUNNER_TEMP/key.der" -w -O 2
+          test -s dist/ZywyHoryzont_Fenix7XPro.iq
+          (cd dist && sha256sum *.prg *.iq > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZywyHoryzont_Fenix7XPro
+          path: |
+            dist/*.prg
+            dist/*.iq
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
