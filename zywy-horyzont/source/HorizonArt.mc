@@ -170,35 +170,31 @@ class HorizonArt {
         var a=(h*0.16).toNumber(); var b=(h*0.30).toNumber();
         var c=(h*0.42).toNumber(); var e=(h*0.61).toNumber();
         var f=(h*0.77).toNumber(); var g=(h*0.90).toNumber();
-        // Sparse lilac branches and narrow white main channel on a cool
-        // edge; static vector lines require no assets or animation ticks.
-        var fork=0xAAAAFF;
-        line(dc,fork,x+3*d,y+a,x-3*d,y+b);
-        line(dc,fork,x-3*d,y+b,x-11*d,y+c-2);
-        line(dc,fork,x-11*d,y+c-2,x-13*d,y+e-1);
-        line(dc,0x5555AA,x-7*d,y+c-1,x-16*d,y+c+4);
-        line(dc,fork,x+12*d,y+e,x+20*d,y+e+1);
-        line(dc,fork,x+20*d,y+e+1,x+25*d,y+f-1);
-        line(dc,0xAAAAFF,x+25*d,y+f-1,x+26*d,y+g-2);
-        line(dc,0x5555AA,x+20*d,y+e+1,x+24*d,y+e-3);
-        line(dc,fork,x+7*d,y+f,x+4*d,y+g);
-        line(dc,fork,x+4*d,y+g,x-2*d,y+g+2);
-        var edge=0x5555AA;
-        line(dc,edge,x+d,y,x+4*d,y+a);
-        line(dc,edge,x+4*d,y+a,x+3*d,y+b);
-        line(dc,edge,x+3*d,y+b,x+9*d,y+c);
-        line(dc,edge,x+9*d,y+c,x+13*d,y+e);
-        line(dc,edge,x+13*d,y+e,x+8*d,y+f);
-        line(dc,edge,x+8*d,y+f,x+10*d,y+g);
-        var core=0xFFFFFF;
-        line(dc,core,x,y,x+3*d,y+a);
-        line(dc,core,x+3*d,y+a,x+2*d,y+b);
-        line(dc,core,x+2*d,y+b,x+8*d,y+c);
-        line(dc,core,x+8*d,y+c,x+12*d,y+e);
-        line(dc,core,x+12*d,y+e,x+7*d,y+f);
-        line(dc,core,x+7*d,y+f,x+9*d,y+g);
-        line(dc,fork,x+9*d,y+g,x+6*d,y+h);
+        // A three-pixel core with a deep blue outline stays legible at
+        // native scale over clouds, rain and light silhouettes on MIP.
+        var main=[[x,y],[x+3*d,y+a],[x+2*d,y+b],[x+8*d,y+c],
+                  [x+12*d,y+e],[x+7*d,y+f],[x+9*d,y+g],[x+6*d,y+h]];
+        var branch1=[[x+3*d,y+a],[x-3*d,y+b],[x-12*d,y+c-2],[x-15*d,y+e-1]];
+        var branch2=[[x+12*d,y+e],[x+21*d,y+e+1],[x+27*d,y+f-1],[x+28*d,y+g-2]];
+        var branch3=[[x+7*d,y+f],[x+3*d,y+g],[x-3*d,y+g+2]];
+        boltPath(dc,branch1,0x000055,1);
+        boltPath(dc,branch2,0x000055,1);
+        boltPath(dc,branch3,0x000055,1);
+        boltPath(dc,main,0x000055,3);
+        boltPath(dc,branch1,0xAAAAFF,0);
+        boltPath(dc,branch2,0xAAAAFF,0);
+        boltPath(dc,branch3,0xAAAAFF,0);
+        boltPath(dc,main,0xFFFFFF,1);
     }
+    function boltPath(dc,points,color,pad) {
+        for (var i=1;i<points.size();i++) {
+            var a=points[i-1]; var b=points[i];
+            for (var dx=-pad;dx<=pad;dx++) {
+                line(dc,color,a[0]+dx,a[1],b[0]+dx,b[1]);
+            }
+        }
+    }
+
     function flakes(dc,wind,windLeft) {
         var d=windLeft ? -3 : 3;
         for(var i=0;i<35;i++) {

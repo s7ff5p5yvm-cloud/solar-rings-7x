@@ -21,7 +21,7 @@ function transpile(s){
   .replace(/\bAppBase\.initialize\(\);/g,'super.initialize?.();')
   .replace(/\b(_[A-Za-z][A-Za-z0-9]*)\b/g,(a,_,offset,str)=>/^    $/.test(str.slice(str.lastIndexOf('\n',offset)+1,offset))?a:'this.'+a)
   .replace(/\{\s*:period=>new Time.Duration\((\d+)\),\s*:order=>History.ORDER_NEWEST_FIRST\s*\}/g,'({period:$1})')
-  .replace(/\b(syncClock|syncScenery|syncBody|syncSky|displayData|label|fit|iconHeart|iconSteps|iconBattery|fill|circle|poly|line|moon|sun|stars|skyLine|glimmer|thinClouds|rain|lightning|flakes|iceGlaze|freezingRain|pellets|dryHaze|windCrest|windGrass|windFlag|windStreak|gust)\(dc,/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
+  .replace(/\b(syncClock|syncScenery|syncBody|syncSky|displayData|label|fit|iconHeart|iconSteps|iconBattery|fill|circle|poly|line|moon|sun|stars|skyLine|glimmer|thinClouds|rain|lightning|boltPath|flakes|iceGlaze|freezingRain|pellets|dryHaze|windCrest|windGrass|windFlag|windStreak|gust)\(dc,/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
   .replace(/\b(stars|thinClouds|windMarker)\(dc\)/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
   .replace(/\b(skyline|skyMotion)\(/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
   .replace(/\b(syncClock|syncScenery|syncBody|syncSky|displayData)\(/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset).trim()===''||str.slice(offset-5,offset)==='this.'?a:'this.'+a);
@@ -223,7 +223,12 @@ for(const [scene,landmark] of [[1,0],[1,1],[2,0],[3,0],[4,0],[5,0],[6,0],[7,0],[
   for (const k of ['clear','wind','rain','fog','overcast','windAndRain','windAndSnow','hail','freezing']) {
     assert.ok(!traces[k].some(startsBolt),`no bolt for ${k} in scene ${scene}`);
   }
-  assert.ok(ops('storm','drawLine').some(o=>o[1]===0x5555aa&&o[2]===bx+bd&&o[3]===by));
+  for (const shift of [-1,0,1]) {
+    assert.ok(ops('storm','drawLine').some(o=>o[1]===0xffffff&&o[2]===bx+shift&&o[3]===by&&o[4]===bx+3*bd+shift));
+  }
+  for (const shift of [-3,3]) {
+    assert.ok(ops('storm','drawLine').some(o=>o[1]===0x000055&&o[2]===bx+shift&&o[3]===by&&o[4]===bx+3*bd+shift));
+  }
 
   assert.notDeepEqual(ops('clear','drawBitmap'),ops('fog','drawBitmap'));
   assert.notDeepEqual(ops('clear','drawBitmap'),ops('overcast','drawBitmap'));
