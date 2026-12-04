@@ -21,7 +21,7 @@ function transpile(s){
   .replace(/\bAppBase\.initialize\(\);/g,'super.initialize?.();')
   .replace(/\b(_[A-Za-z][A-Za-z0-9]*)\b/g,(a,_,offset,str)=>/^    $/.test(str.slice(str.lastIndexOf('\n',offset)+1,offset))?a:'this.'+a)
   .replace(/\{\s*:period=>new Time.Duration\((\d+)\),\s*:order=>History.ORDER_NEWEST_FIRST\s*\}/g,'({period:$1})')
-  .replace(/\b(syncClock|syncScenery|syncBody|syncSky|displayData|label|fit|iconHeart|iconSteps|iconBattery|fill|circle|poly|line|moon|sun|stars|skyLine|glimmer|thinClouds|rain|lightning|boltPath|flakes|iceGlaze|freezingRain|pellets|dryHaze|windCrest|windGrass|windFlag|windStreak|gust)\(dc,/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
+  .replace(/\b(syncClock|syncScenery|syncBody|syncSky|displayData|label|fit|iconHeart|iconSteps|iconBattery|iconBodyBattery|fill|circle|poly|line|moon|sun|stars|skyLine|glimmer|thinClouds|rain|lightning|cloudFlash|boltPath|flakes|iceGlaze|freezingRain|pellets|dryHaze|windCrest|windGrass|windFlag|windStreak|gust)\(dc,/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
   .replace(/\b(stars|thinClouds|windMarker)\(dc\)/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
   .replace(/\b(skyline|skyMotion)\(/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
   .replace(/\b(syncClock|syncScenery|syncBody|syncSky|displayData)\(/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset).trim()===''||str.slice(offset-5,offset)==='this.'?a:'this.'+a);
@@ -199,7 +199,7 @@ assert.equal(run('hzWind(5,null)'),true);
 assert.equal(run('hzWind(36,null)'),true);
 assert.equal(run('hzWind(28,null)'),false);
 
-const boltStarts=[[181,24,-1],[207,24,-1],[185,17,-1],[151,15,1],[185,19,1],[146,18,-1],[176,16,1],[150,16,-1],[124,19,-1],[105,20,1]];
+const boltStarts=[[181,21,-1,50],[211,21,-1,50],[185,12,-1,53],[151,13,1,53],[191,16,1,48],[146,16,-1,54],[176,14,1,51],[150,13,-1,51],[130,16,-1,51],[110,19,1,50]];
 let boltIndex=0;
 const hasWindMarker=ops=>ops.some(a=>a[0]==='fillPolygon'&&a[1]===0x000055&&a[2][0][0]===80&&a[2][0][1]===31);
 for(const [scene,landmark] of [[1,0],[1,1],[2,0],[3,0],[4,0],[5,0],[6,0],[7,0],[8,0],[9,0]]) {
@@ -216,7 +216,7 @@ for(const [scene,landmark] of [[1,0],[1,1],[2,0],[3,0],[4,0],[5,0],[6,0],[7,0],[
     assert.equal(dc.ops.filter(o=>o[0]==='drawBitmap').length,1,`${name} must preserve scene ${scene}`);
   }
   const ops=(k,n)=>traces[k].filter(o=>o[0]===n);
-  const [bx,by,bd]=boltStarts[boltIndex++];
+  const [bx,by,bd,bh]=boltStarts[boltIndex++];
   const startsBolt=o=>o[0]==='drawLine'&&o[1]===0xffffff&&o[2]===bx&&o[3]===by&&o[4]===bx+3*bd;
   assert.ok(traces.storm.some(startsBolt),`static bolt for scene ${scene}`);
   assert.ok(traces.windAndStorm.some(startsBolt),`same static bolt when windy in scene ${scene}`);
@@ -226,9 +226,13 @@ for(const [scene,landmark] of [[1,0],[1,1],[2,0],[3,0],[4,0],[5,0],[6,0],[7,0],[
   for (const shift of [-1,0,1]) {
     assert.ok(ops('storm','drawLine').some(o=>o[1]===0xffffff&&o[2]===bx+shift&&o[3]===by&&o[4]===bx+3*bd+shift));
   }
-  for (const shift of [-3,3]) {
-    assert.ok(ops('storm','drawLine').some(o=>o[1]===0x000055&&o[2]===bx+shift&&o[3]===by&&o[4]===bx+3*bd+shift));
-  }
+  assert.ok(!ops('storm','drawLine').some(o=>o[1]===0x000055), 'no dark outline around lightning');
+  assert.ok(ops('storm','drawLine').some(o=>o[1]===0xffffff&&o[4]===bx-11*bd&&o[5]===by+bh),
+            'visible full-length tapered strike');
+  const insideCloud=o=>o[0]==='drawLine'&&(o[1]===0xaaaaff||o[1]===0xaaffff)&&
+                             o[3]===o[5]&&o[3]<by&&o[3]>=by-11&&Math.abs(o[4]-o[2])>=14;
+  assert.ok(traces.storm.filter(insideCloud).length>=8, 'illuminated horizontal cloud wisps');
+  assert.notDeepEqual(ops('storm','drawBitmap'),ops('rain','drawBitmap'), 'storm has its own cloud grade');
 
   assert.notDeepEqual(ops('clear','drawBitmap'),ops('fog','drawBitmap'));
   assert.notDeepEqual(ops('clear','drawBitmap'),ops('overcast','drawBitmap'));
@@ -240,12 +244,15 @@ for(const [scene,landmark] of [[1,0],[1,1],[2,0],[3,0],[4,0],[5,0],[6,0],[7,0],[
   assert.ok(ops('windAndRain','drawLine').length>ops('wind','drawLine').length);
   assert.ok(ops('windAndSnow','fillRectangle').length>0);
   assert.ok(ops('snow','fillRectangle').length>0);
-  assert.ok(ops('rain','drawLine').length>0);
+  const rainLengths=new Set(ops('rain','drawLine').map(o=>Math.abs(o[5]-o[3])));
+  assert.ok([...rainLengths].some(n=>n>=10)&&[...rainLengths].some(n=>n>=4&&n<=6), 'visibly separate rain planes');
   assert.ok(ops('mix','drawLine').length>0 && ops('mix','fillRectangle').length>0);
   assert.ok(ops('ice','fillPolygon').length>0);
   assert.ok(ops('freezing','fillPolygon').length===ops('ice','fillPolygon').length);
   assert.ok(ops('freezing','drawLine').length>ops('ice','drawLine').length);
-  assert.ok(ops('hail','fillPolygon').some(o=>o[1]===0x55ffff));
+  assert.ok(ops('hail','fillPolygon').some(o=>o[1]===0x55ffff&&o[2].length>=8), 'faceted hail grains');
+  assert.ok(ops('snow','drawLine').some(o=>o[1]===0xffffff&&Math.abs(o[4]-o[2])===4&&Math.abs(o[5]-o[3])===4),
+            'foreground flakes branch apart from hail');
   assert.ok(ops('sleet','fillRectangle').length>0 && !ops('sleet','fillPolygon').length);
   assert.ok(ops('haze','fillRectangle').length>0);
 }
@@ -268,4 +275,4 @@ for(let day=1;day<=30;day++){
  phases.add(moon[2]);
 }
 assert.equal(phases.size,8);
-console.log("PASS: 30 rendered fixtures; scene-specific static forked lightning and exact mirrored wind; all 54 Garmin codes, 160 weather/landscape combinations, minutely bitmap reuse, celestial masking, circular layout, 21 geographic examples, data freshness, seasons and Moon phases.");
+console.log("PASS: 30 rendered fixtures; scene-specific white lightning, illuminated cloud wisps and exact mirrored wind; all 54 Garmin codes, 160 weather/landscape combinations, minutely bitmap reuse, celestial masking, circular layout, 21 geographic examples, data freshness, seasons and Moon phases.");

@@ -15,7 +15,7 @@ W, H = 280, 118
 SCENES = ('city', 'town', 'mountains', 'coast', 'fields', 'mazury', 'czorsztyn', 'tatry', 'forest')
 FOG_MASTER_SCENES = ('town', 'mazury', 'czorsztyn')
 # Order: spring, summer, autumn, winter. Phase: night, dawn, day, sunset.
-# Atmosphere: normal, cloud/rain, fog, snow.
+# Atmosphere: normal, cloud/rain, fog, snow; 4 is the dedicated storm grade.
 BASE_SKYLINES = {
     # Conservative default. Use skyline.json when the artwork silhouette varies.
     'city': [61,61,61,58,58,52,48,48,55,54,57,58,62,62],
@@ -56,7 +56,7 @@ def grade(rgb, prepared, season, phase, atmosphere, original_fog=False):
     output=bytearray(W*H)
     for i, (src, position) in enumerate(zip(rgb,prepared)):
         sr,sg,sb = src
-        x,y,sky,falloff,bayer,lowmist,fog,stratum = position
+        x,y,sky,falloff,bayer,lowmist,fog,stratum,cloud,pale = position
         luma=(sr*3+sg*5+sb*2)/10.
         tree=(1.0-sky)*max(0.0,min(1.0,(sg-sr+6)/42.0,(sg-sb+14)/40.0))
         autumn_tree=tree if tree>0 else (0.25 if sky<0.20 and sr>sg+20 and sg>sb+7 else 0)
@@ -79,10 +79,10 @@ def grade(rgb, prepared, season, phase, atmosphere, original_fog=False):
                 r+=16;g+=9
         else:
             if phase==0: # reflective MIP still needs enough contrast at night
-                r,g,b=r*0.40, g*0.44+4, b*0.63+18
-                r*=1-0.44*sky;g*=1-0.31*sky;b=b*(1-0.17*sky)+10*sky
+                r,g,b=r*0.36, g*0.37+3, b*0.62+20
+                r*=1-0.39*sky;g*=1-0.33*sky;b=b*(1-0.15*sky)+11*sky
                 if sky<0.20 and sr>sg+13 and sg>sb+28 and sr>152:
-                    r+=51;g+=22
+                    r+=53;g+=32
             elif phase==1 or phase==3:
                 warm=falloff * ((1.0-x) if phase==1 else x)
                 if phase==1:
@@ -96,15 +96,36 @@ def grade(rgb, prepared, season, phase, atmosphere, original_fog=False):
                 r=r*(1-0.15*sky)+9*sky;g=g*(1-0.06*sky)+6*sky;b=b*(1-0.04*sky)+13*sky
             elif atmosphere==0:
                 r*=1.02;g*=1.02;b*=1.02
-            if atmosphere==1:
-                cloudy=0.36+sky*(0.30+0.06*lowmist)
+            if atmosphere==1 or atmosphere==4:
+                # Clouds roll in as large coherent shallow banks, not rectilinear
+                # painted bands. Storm is distinctly darker than ordinary rain;
+                # the source silhouettes and foreground texture remain readable.
+                over=max(sky,pale*0.72)
                 l=(r*3+g*5+b*2)/10.
-                r=r*(1-cloudy)+l*cloudy-4; g=g*(1-cloudy)+l*cloudy; b=b*(1-cloudy)+(l+16)*cloudy
-                if phase!=0 and sky>0.0:
-                    tint=0.24*sky
-                    r=r*(1-tint)+118*tint;g=g*(1-tint)+127*tint;b=b*(1-tint)+143*tint
+                if atmosphere==4:
+                    mix=0.29+0.66*over
+                    intensity=0.70-0.15*cloud
+                    shade=l*intensity+12
+                    r=r*(1-mix)+(shade*0.84+5)*mix
+                    g=g*(1-mix)+(shade*0.90+8)*mix
+                    b=b*(1-mix)+(shade+28)*mix
+                    # A tightly graded slate sky avoids isolated turquoise
+                    # channels after the Fenix's coarse RGB quantization.
+                    skyblend=sstep((over-0.15)/0.67)
+                    slate=max(24,min(91,67-45*cloud+(l-145)*0.13))
+                    r=r*(1-skyblend)+slate*skyblend
+                    g=g*(1-skyblend)+slate*skyblend
+                    b=b*(1-skyblend)+(slate+60)*skyblend
+                    if phase==0:
+                        r*=0.80;g*=0.80;b*=0.87
+                else:
+                    mix=0.23+0.59*over
+                    shade=l*(0.96-0.15*cloud)+4
+                    r=r*(1-mix)+(shade*0.90+2)*mix
+                    g=g*(1-mix)+(shade*0.96+3)*mix
+                    b=b*(1-mix)+(shade+20)*mix
             elif atmosphere==2:
-                mix=0.13+0.64*fog+0.11*lowmist+0.08*sky
+                mix=min(0.94,0.10+0.57*fog+0.14*lowmist+0.11*sky)
                 if phase==0: tr,tg,tb=62,73,102;mix*=0.56
                 elif phase==1 or phase==3: tr,tg,tb=159+(falloff*21),166,187
                 else: tr,tg,tb=161,177,190
@@ -142,7 +163,11 @@ def geom(pixels, scene):
                     exp(-0.5*((y-(96+3*s))/5.)**2)*0.94)
             stratum=max(0.,min(1.,(y-ceiling)/41.))
             bayer=42.5+(DITHER[(y%4)*4+x%4]-7.5)*(0.21+0.49*(1-sky))
-            result.append((cx,y,sky,falloff,bayer,lowmist,fog,stratum))
+            cloud=sstep(0.49+0.28*sin(cx*11.+y*0.11)+0.17*sin(cx*24.+y*0.06)+0.16*sin(y*0.23-cx*3.))
+            # Pale upper clouds are not cyan, but should also darken in rain
+            # and thunder; the altitude fade avoids rough masking of buildings.
+            pale=sstep((ceiling-3-y)/30.)*sstep((min(sr,sg,sb)-130)/83.)*(1.0-sstep((max(sr,sg,sb)-min(sr,sg,sb)-10)/50.))
+            result.append((cx,y,sky,falloff,bayer,lowmist,fog,stratum,cloud,pale))
     return result
 
 def ordinal(scene, season, phase, atmosphere):
@@ -183,9 +208,22 @@ def generate(artdir,outdir):
                     pm.save(resources/(name+'.png'),optimize=True,bits=8)
                     decls.append(f'  <bitmap id="{name}" filename="{name}.png" compress="true" dithering="none"/>')
                     funcs.append(f'        case {key}: return Rez.Drawables.{name};')
+        for season in range(4):
+            for phase in range(4):
+                key=len(scenes)*64+id_*16+season*4+phase
+                name=f'Landscape_{key:03}'
+                data=grade(masters[scene],pos,season,phase,4)
+                pm=Image.frombytes('P',(W,H),bytes(data))
+                pm.putpalette(PAL_LINEAR)
+                pm.save(resources/(name+'.png'),optimize=True,bits=8)
+                decls.append(f'  <bitmap id="{name}" filename="{name}.png" compress="true" dithering="none"/>')
+                funcs.append(f'        case {key}: return Rez.Drawables.{name};')
     decls.append('</drawables>')
     funcs.extend(
         ['    }','    return Rez.Drawables.Landscape_000;', '}',
+         'function hzStormResourceKey(scene,season,light) {',
+         f'    return {len(scenes)*64}+scene*16+season*4+light;',
+         '}',
          'function hzPremiumScene(scene,landmark) {',
          *( [f'    if (scene==1 && landmark==1) {{ return {scenes.index("krakow")}; }}'] if 'krakow' in scenes else []),
          f'    return scene>=1 && scene<={len(SCENES)} ? scene-1 : 4;',
@@ -199,7 +237,7 @@ def generate(artdir,outdir):
     funcs+=['    }', f'    return {json.dumps(skylines["fields"])};', '}']
     (resources/'landscapes.xml').write_text('\n'.join(decls)+'\n')
     (src/'HorizonPremiumAssets.mc').write_text('\n'.join(funcs)+'\n')
-    print(f'Generated {len(scenes)*64} indexed bitmaps from {len(scenes)} landscapes'
+    print(f'Generated {len(scenes)*80} indexed bitmaps from {len(scenes)} landscapes'
           f' ({sum(p.stat().st_size for p in resources.glob("*.png"))} PNG bytes)')
 
 def main():

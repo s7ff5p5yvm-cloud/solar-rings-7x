@@ -24,7 +24,7 @@ class LandscapeCheck(unittest.TestCase):
             self.assertEqual(im.getchannel('A').getextrema(),(255,255))
     def test_palette_and_identifiers(self):
         refs=re.findall(r'<bitmap id="(\w+)"', (BUILD/'landscapes.xml').read_text())
-        self.assertEqual(len(refs),10*4*4*4)
+        self.assertEqual(len(refs),10*4*4*5)
         self.assertEqual(len(set(refs)),len(refs))
         for ref in refs:
             image=Image.open(BUILD/(ref+'.png')).convert('RGB')
@@ -45,6 +45,13 @@ class LandscapeCheck(unittest.TestCase):
             for x in (rain,fog,night):
                 self.assertIsNotNone(ImageChops.difference(day,x).getbbox())
             self.assertLess(luminance(night),luminance(day)*0.82)
+    def test_every_storm_is_darker_than_its_matching_rain_scene(self):
+        for scene in range(10):
+            for season in range(4):
+                rain=load_l(scene*64+season*16+9)
+                storm=load_l(640+scene*16+season*4+2)
+                self.assertIsNotNone(ImageChops.difference(rain,storm).getbbox())
+                self.assertLess(luminance(storm),luminance(rain),f"{scene=} {season=}")
     def test_artwork_is_not_reused_for_other_scenes(self):
         for s in range(9):
             self.assertIsNotNone(ImageChops.difference(load_l(s*64+24),load_l((s+1)*64+24)).getbbox())

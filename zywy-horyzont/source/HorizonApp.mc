@@ -404,44 +404,87 @@ class HorizonView extends Ui.WatchFace {
         label(dc,x,y,font,t,color);
     }
     function iconHeart(dc,x,y,c) {
+        // Deliberate 15×12 outline, with a notch that stays visible on MIP.
         dc.setColor(c,G.COLOR_TRANSPARENT);
-        dc.fillCircle(x-3,y-2,4); dc.fillCircle(x+3,y-2,4);
-        dc.fillPolygon([[x-7,y],[x+7,y],[x,y+8]]);
+        dc.fillPolygon([[x,y-3],[x-3,y-6],[x-5,y-6],[x-7,y-4],
+                        [x-7,y-1],[x-5,y+2],[x,y+6],[x+5,y+2],
+                        [x+7,y-1],[x+7,y-4],[x+5,y-6],[x+3,y-6]]);
+        if (c==0xFF5555) {
+            dc.setColor(0xFFAAAA,G.COLOR_TRANSPARENT);
+            dc.drawLine(x-5,y-3,x-3,y-3);
+        }
     }
     function iconSteps(dc,x,y,c) {
+        // Offset toe and heel on both feet; opposing angles imply movement.
         dc.setColor(c,G.COLOR_TRANSPARENT);
-        dc.fillCircle(x-3,y-3,3); dc.fillCircle(x-4,y+2,2);
-        dc.fillCircle(x+4,y+1,3); dc.fillCircle(x+5,y+6,2);
+        dc.fillPolygon([[x-6,y-6],[x-4,y-6],[x-2,y-4],[x-2,y-2],
+                        [x-5,y],[x-7,y-2],[x-7,y-5]]);
+        dc.fillRectangle(x-4,y+1,3,2);
+        dc.fillPolygon([[x+4,y-2],[x+6,y-2],[x+7,y-1],[x+7,y+2],
+                        [x+5,y+4],[x+2,y+2],[x+2,y]]);
+        dc.fillRectangle(x+1,y+5,3,2);
+    }
+    function iconBodyBattery(dc,x,y,c) {
+        // Human-energy badge is octagonal and has no terminal or fill gauge.
+        // Keep the explicit BB prefix beside it.
+        dc.setColor(c,G.COLOR_TRANSPARENT);
+        dc.drawLine(x-5,y-6,x+5,y-6);
+        dc.drawLine(x+5,y-6,x+7,y-4);
+        dc.drawLine(x+7,y-4,x+7,y+4);
+        dc.drawLine(x+7,y+4,x+5,y+6);
+        dc.drawLine(x+5,y+6,x-5,y+6);
+        dc.drawLine(x-5,y+6,x-7,y+4);
+        dc.drawLine(x-7,y+4,x-7,y-4);
+        dc.drawLine(x-7,y-4,x-5,y-6);
+        dc.fillPolygon([[x+1,y-4],[x-3,y+1],[x,y+1],[x-1,y+4],
+                        [x+3,y-1],[x,y-1]]);
     }
     function iconBattery(dc,x,y) {
+        // Device battery: horizontal rounded outline, terminal and gauge.
         dc.setColor(G.COLOR_WHITE,G.COLOR_TRANSPARENT);
-        dc.drawRectangle(x-7,y-5,14,10);
-        dc.fillRectangle(x+7,y-2,2,4);
-        dc.fillRectangle(x-5,y-3,((_battery+9)/10).toNumber(),6);
+        dc.drawLine(x-6,y-5,x+6,y-5);
+        dc.drawLine(x-7,y-4,x-7,y+4);
+        dc.drawLine(x-6,y+5,x+6,y+5);
+        dc.drawLine(x+7,y-4,x+7,y+4);
+        dc.fillRectangle(x+8,y-2,2,5);
+        if (_battery>0) {
+            dc.fillRectangle(x-5,y-3,((_battery*11+99)/100).toNumber(),7);
+        }
     }
     function displayData(dc) {
         label(dc,140,146,_fontClock,_clock,G.COLOR_WHITE);
         label(dc,140,184,_fontSmall,_date,0xAAAAAA);
+        var hrFont=_fontStat;
+        var width=dc.getTextWidthInPixels(_hr,hrFont);
+        if (width>48) { hrFont=_fontSmall; width=dc.getTextWidthInPixels(_hr,hrFont); }
+        iconHeart(dc,62-(width/2).toNumber()-2,206,_hrHint ? 0xAAAAAA : 0xFF5555);
+        label(dc,71,206,hrFont,_hr,G.COLOR_WHITE);
+
         var font=_fontStat;
-        if (dc.getTextWidthInPixels(_steps,font)>70) { font=_fontSmall; }
-        var width=dc.getTextWidthInPixels(_hr,_fontStat);
-        iconHeart(dc,67-width/2-9,206,_hrHint ? 0xAAAAAA : 0xFF5555); fit(dc,71,206,_hr,38,G.COLOR_WHITE);
         var stepsW=dc.getTextWidthInPixels(_steps,font);
-        iconSteps(dc,141-stepsW/2-10,206,0xAAFFAA);
-        label(dc,145,206,font,_steps,G.COLOR_WHITE);
-        fit(dc,214,206,"BB "+_body,61,G.COLOR_WHITE);
+        if (stepsW>58) { font=_fontSmall; stepsW=dc.getTextWidthInPixels(_steps,font); }
+        iconSteps(dc,137-(stepsW/2).toNumber()-2,206,0xAAFFAA);
+        label(dc,146,206,font,_steps,G.COLOR_WHITE);
+
+        var body="BB "+_body;
+        var bodyFont=_fontStat;
+        var bodyW=dc.getTextWidthInPixels(body,bodyFont);
+        if (bodyW>60) { bodyFont=_fontSmall; bodyW=dc.getTextWidthInPixels(body,bodyFont); }
+        iconBodyBattery(dc,217-(bodyW/2).toNumber()-2,206,_body=="—" ? 0xAAAAAA : 0x55FFFF);
+        label(dc,224,206,bodyFont,body,G.COLOR_WHITE);
+
         var feels="ODCZ. "+_f;
         var b=_battery.toString()+"%";
         var tw=dc.getTextWidthInPixels(_t,_fontSmall);
         var fw=dc.getTextWidthInPixels(feels,_fontSmall);
         var bw=dc.getTextWidthInPixels(b,_fontSmall);
-        var left=140-(tw+fw+bw+28)/2;
-        label(dc,left+tw/2,225,_fontSmall,_t,G.COLOR_WHITE);
-        left+=tw+6;
-        label(dc,left+fw/2,225,_fontSmall,feels,0xAAFFFF);
-        left+=fw+6;
+        var left=140-((tw+fw+bw+28)/2).toNumber();
+        label(dc,left+(tw/2).toNumber(),225,_fontSmall,_t,G.COLOR_WHITE);
+        left+=tw+5;
+        label(dc,left+(fw/2).toNumber(),225,_fontSmall,feels,0xAAFFFF);
+        left+=fw+5;
         iconBattery(dc,left+7,225);
-        label(dc,left+16+bw/2,225,_fontSmall,b,G.COLOR_WHITE);
+        label(dc,left+18+(bw/2).toNumber(),225,_fontSmall,b,G.COLOR_WHITE);
         label(dc,140,249,_count=="—" ? _fontSmall : _fontStat,
               _count=="—" ? "ŚWIT / ZMR. —" : (_dawn ? "ŚWIT " : "ZMR. ")+_count,
               _dawn ? 0xAAFFFF : (_count=="—" ? 0xAAAAAA : 0xFFAA55));

@@ -33,6 +33,7 @@ class HorizonArt {
         else if(wk==4 || wk==7) { atmosphere=3; }
         else if(wk==0 || wk==3 || wk==6 || wk>=8) { atmosphere=1; }
         var key=((sceneId*4+season)*4+light)*4+atmosphere;
+        if(wk==6) { key=hzStormResourceKey(sceneId,season,light); }
         if(_assetKey!=key) {
             _assetKey=key;
             // Do not pin object with .get(); the 5.x graphics pool may evict
@@ -145,105 +146,173 @@ class HorizonArt {
         }
     }
     function rain(dc,wind,windLeft,storm) {
-        var d=wind ? (windLeft ? -8 : 8) : -4;
-        for(var i=0;i<(storm ? 38 : 32);i++) {
-            var x=12+(i*53+7)%255; var y=8+(i*31+2)%102;
-            var c=_night ? (i%2==0?0xAAAAFF:0x5555AA) : (i%4==0?0xFFFFFF:0xAAAAFF);
-            line(dc,c,x,y,x+d,y+5+(i%4));
+        var sign=windLeft ? -1 : 1;
+        var count=storm ? 38 : 32;
+        // Two droplet planes. Thin distant marks leave the skyline readable;
+        // a few longer foreground streaks carry the motion and depth.
+        for(var i=0;i<count;i++) {
+            var x=13+(i*53+7)%252;
+            var y=7+(i*31+2)%99;
+            var near=i%5==1 || i%7==1;
+            var length=near ? 9+(i*5)%7 : 4+(i*3)%5;
+            var drift=wind ? sign*((near?11:6)+i%4) : (near?-5:-3);
+            var shade=_night ? (near?0xAAAAFF:0x5555AA) : (near?0xAAFFFF:0xAAAAFF);
+            line(dc,shade,x,y,x+drift,y+length);
+            if(near && i%4==1) {
+                line(dc,0xFFFFFF,x+drift-1,y+length-2,x+drift,y+length);
+            }
+        }
+        // Tiny splash crowns add a foreground plane, without painting out
+        // the photo-derived ground or replacing a lake with a flat layer.
+        var splash=_night ? 0x5555AA : 0xAAFFFF;
+        for(var j=0;j<(storm?5:3);j++) {
+            var px=62+(j*41+16)%152; var py=90+(j*13)%22;
+            line(dc,splash,px-3,py,px+4,py);
+            fill(dc,splash,px,py-2,1,1);
         }
     }
     function lightning(dc,scene,landmark) {
-        // Scene-specific opening away from the city towers, castle, or tall
-        // trees. The branched stroke is fixed throughout the weather state.
-        var x=166; var y=19; var d=1; var h=43;
+        // Scene-specific opening between towers, mountains or trees. The
+        // cloud is illuminated from inside, and the bolt has no dark outline.
+        var x=166; var y=15; var d=1; var h=51;
         switch (scene) {
-            case 1: x=landmark==1 ? 207 : 181; y=24; d=-1; h=39; break;
-            case 2: x=185; y=17; d=-1; h=44; break;
-            case 3: x=151; y=15; d=1; h=44; break;
-            case 4: x=185; y=19; d=1; h=37; break;
-            case 5: x=146; y=18; d=-1; h=45; break;
-            case 6: x=176; y=16; d=1; h=42; break;
-            case 7: x=150; y=16; d=-1; h=40; break;
-            case 8: x=124; y=19; d=-1; h=39; break;
-            case 9: x=105; y=20; d=1; h=37; break;
+            case 1: x=landmark==1 ? 211 : 181; y=21; d=-1; h=50; break;
+            case 2: x=185; y=12; d=-1; h=53; break;
+            case 3: x=151; y=13; d=1; h=53; break;
+            case 4: x=191; y=16; d=1; h=48; break;
+            case 5: x=146; y=16; d=-1; h=54; break;
+            case 6: x=176; y=14; d=1; h=51; break;
+            case 7: x=150; y=13; d=-1; h=51; break;
+            case 8: x=130; y=16; d=-1; h=51; break;
+            case 9: x=110; y=19; d=1; h=50; break;
         }
-        var a=(h*0.16).toNumber(); var b=(h*0.30).toNumber();
-        var c=(h*0.42).toNumber(); var e=(h*0.61).toNumber();
-        var f=(h*0.77).toNumber(); var g=(h*0.90).toNumber();
-        // A three-pixel core with a deep blue outline stays legible at
-        // native scale over clouds, rain and light silhouettes on MIP.
-        var main=[[x,y],[x+3*d,y+a],[x+2*d,y+b],[x+8*d,y+c],
-                  [x+12*d,y+e],[x+7*d,y+f],[x+9*d,y+g],[x+6*d,y+h]];
-        var branch1=[[x+3*d,y+a],[x-3*d,y+b],[x-12*d,y+c-2],[x-15*d,y+e-1]];
-        var branch2=[[x+12*d,y+e],[x+21*d,y+e+1],[x+27*d,y+f-1],[x+28*d,y+g-2]];
-        var branch3=[[x+7*d,y+f],[x+3*d,y+g],[x-3*d,y+g+2]];
-        boltPath(dc,branch1,0x000055,1);
-        boltPath(dc,branch2,0x000055,1);
-        boltPath(dc,branch3,0x000055,1);
-        boltPath(dc,main,0x000055,3);
-        boltPath(dc,branch1,0xAAAAFF,0);
+        cloudFlash(dc,x,y,d);
+        var a=(h*0.14).toNumber(); var b=(h*0.24).toNumber();
+        var c=(h*0.35).toNumber(); var e=(h*0.49).toNumber();
+        var f=(h*0.60).toNumber(); var g=(h*0.74).toNumber();
+        var j=(h*0.87).toNumber();
+        // Uneven alternation and tapering read as a natural fork rather
+        // than a bold UI bolt. Keep the 3px bright core in the first bends.
+        var main=[[x,y],[x+3*d,y+a],[x-3*d,y+b],[x+3*d,y+c],
+                  [x-2*d,y+e],[x+6*d,y+f],[x-7*d,y+g],[x-4*d,y+j],[x-11*d,y+h]];
+        var branch1=[[x+3*d,y+a],[x+13*d,y+b-1],[x+17*d,y+c],[x+24*d,y+e-1],[x+26*d,y+e+3]];
+        var branch2=[[x-2*d,y+e],[x-12*d,y+e+3],[x-17*d,y+f+4],[x-24*d,y+g+2],[x-26*d,y+j-2]];
+        var branch3=[[x-7*d,y+g],[x-1*d,y+j-3],[x+4*d,y+j],[x+6*d,y+h-1]];
+        boltPath(dc,branch1,_night?0xAAAAFF:0xAAFFFF,0);
         boltPath(dc,branch2,0xAAAAFF,0);
         boltPath(dc,branch3,0xAAAAFF,0);
         boltPath(dc,main,0xFFFFFF,1);
+        // Brief, small atmospheric white wisps remain fixed in a minute
+        // frame. There is deliberately no simulated pulse or flashing.
+        line(dc,0xAAFFFF,x-7*d,y-1,x-3*d,y-1);
+        line(dc,0xAAFFFF,x+4*d,y+4,x+7*d,y+4);
+    }
+    function cloudFlash(dc,x,y,d) {
+        var mid=_night?0x5555AA:0xAAAAFF;
+        var bright=_night?0xAAAAFF:0xAAFFFF;
+        // Wisps and irregular strokes make a broad flash in the clouds;
+        // no box, outline, circular icon or solid halo around the strike.
+        for (var k=0;k<11;k++) {
+            var yy=y-11+k;
+            var n=15+(k*11)%16;
+            var drift=(k*7)%8-4;
+            if (k%3==0) {
+                line(dc,mid,x-n-9+drift,yy,x-8+drift,yy);
+                line(dc,mid,x+7+drift,yy,x+n+6+drift,yy);
+            } else {
+                line(dc,mid,x-n+drift,yy,x+n/2+drift,yy);
+                if (k%2==0) {
+                    line(dc,mid,x+n/2+8+drift,yy,x+n+drift,yy);
+                }
+            }
+        }
+        for(var q=0;q<5;q++) {
+            var oy=y-5+q;
+            line(dc,bright,x-9-q,oy,x+8+(q*7)%8,oy);
+            if(q%2==0) { fill(dc,bright,x+17*d,oy,2,1); }
+        }
     }
     function boltPath(dc,points,color,pad) {
         for (var i=1;i<points.size();i++) {
-            var a=points[i-1]; var b=points[i];
-            for (var dx=-pad;dx<=pad;dx++) {
-                line(dc,color,a[0]+dx,a[1],b[0]+dx,b[1]);
+            var p=points[i-1]; var q=points[i];
+            var w=i<6 ? pad : 0;
+            for (var dx=-w;dx<=w;dx++) {
+                line(dc,color,p[0]+dx,p[1],q[0]+dx,q[1]);
             }
         }
     }
 
     function flakes(dc,wind,windLeft) {
         var d=windLeft ? -3 : 3;
-        for(var i=0;i<35;i++) {
-            var x=10+(i*41+11)%267;
-            var y=9+(i*37+3)%106;
-            fill(dc,0xFFFFFF,x,y,i%3==0 ? 2 : 1,i%3==0 ? 2 : 1);
-            if(i%7==0) {
-                line(dc,0xFFFFFF,x-2,y,x+2,y); line(dc,0xFFFFFF,x,y-2,x,y+2);
-            } else if (wind && i%4==0) { line(dc,0xAAAAFF,x+d,y+2,x,y); }
+        for(var i=0;i<36;i++) {
+            var x=11+(i*41+11)%263;
+            var y=8+(i*37+3)%104;
+            var front=i%8==0 || i%11==0;
+            var near=i%3==0;
+            if (front) {
+                // A few asymmetric flake arms stay distinct from the round
+                // pellets of hail. Use the blue-white highlights sparingly.
+                line(dc,0xAAFFFF,x-3,y,x+3,y);
+                line(dc,0xAAFFFF,x,y-3,x,y+3);
+                line(dc,0xFFFFFF,x-2,y-2,x+2,y+2);
+                line(dc,0xFFFFFF,x+2,y-2,x-2,y+2);
+                fill(dc,0xFFFFFF,x-1,y-1,2,2);
+            } else {
+                fill(dc,near?0xFFFFFF:0xAAFFFF,x,y,near?2:1,near?2:1);
+                if (wind && i%4==0) { line(dc,0xAAAAFF,x+d,y+2,x,y); }
+            }
         }
     }
     function iceGlaze(dc,scene) {
-        // Recognizable shallow glass-like ribbons low in the scene. The
-        // water view only picks up reflections near the foreground edge.
+        // Separate irregular pools of cold sheen, low in the scene. The
+        // shadows and interrupted glints keep the artwork underneath legible.
         var water=scene==4 || scene==6 || scene==7;
         var end=water ? 112 : 117;
         var fillColor=_night ? 0x0055AA : 0x55AAAA;
         var glint=_night ? 0x55AAFF : 0xAAFFFF;
         for(var i=0;i<6;i++) {
             var x=57+(i*47)%165;
-            var y=end-9+(i*11)%8;
-            var w=(water ? 6 : 8)+(i*7)%7;
-            poly(dc,fillColor,[[x,y],[x+w-4,y-2],[x+w+5,y],[x+w-3,y+3],[x+2,y+2]]);
-            line(dc,glint,x+2,y,x+w-2,y-1);
+            var y=end-10+(i*11)%7;
+            var w=(water ? 6 : 8)+(i*7)%9;
+            poly(dc,fillColor,[[x,y],[x+w-5,y-3],[x+w-2,y-1],[x+w+5,y],
+                 [x+w+1,y+2],[x+w-4,y+2],[x+3,y+3]]);
+            line(dc,glint,x+2,y,x+w-5,y-2);
+            line(dc,glint,x+w-2,y,x+w+3,y);
+            if(i%2==1) { fill(dc,0xFFFFFF,x+6,y-2,1,1); }
         }
     }
     function freezingRain(dc,wind,windLeft) {
-        var dx=wind ? (windLeft ? -8 : 8) : -3;
+        var drift=wind ? (windLeft ? -9 : 9) : -4;
         for(var i=0;i<31;i++){
             var x=12+(i*47+13)%254;
             var y=8+(i*29+7)%91;
-            var d=4+(i*3)%4;
-            line(dc,_night ? 0x55AAFF : 0xAAFFFF,x,y,x+dx,y+d);
-            if(i%3==0) { fill(dc,0x55FFFF,x+dx,y+d,2,1); }
+            var front=i%4==0;
+            var tail=front ? 9 : 5+(i*3)%4;
+            var dx=front ? drift : (drift/2).toNumber();
+            var c=_night?0x55AAFF:(front?0xAAFFFF:0x55FFFF);
+            line(dc,c,x,y,x+dx,y+tail);
+            if(front) {
+                fill(dc,0xFFFFFF,x+dx,y+tail-1,1,2);
+                fill(dc,0x55FFFF,x+dx-1,y+tail,3,1);
+            }
         }
     }
     function pellets(dc,wind,windLeft,hail) {
-        var d=windLeft ? -1 : 1;
+        var direction=windLeft ? -1 : 1;
         var outer=_night ? 0x55AAFF : 0x55FFFF;
         var total=hail ? 22 : 27;
         for(var i=0;i<total;i++) {
             var x=12+(i*61+23)%252;
             var y=12+(i*41+2)%96;
             if(hail) {
-                if(wind) { line(dc,0xAAFFFF,x-4*d,y-3,x-d,y-1); }
-                poly(dc,outer,[[x,y-2],[x+2,y],[x,y+2],[x-2,y]]);
+                var r=i%4==0 ? 3 : 2;
+                if(wind) { line(dc,0xAAFFFF,x-(r+3)*direction,y-4,x-(r-1)*direction,y-1); }
+                poly(dc,outer,[[x-r,y-1],[x-1,y-r],[x+1,y-r],[x+r,y-1],
+                               [x+r,y+1],[x+1,y+r],[x-1,y+r],[x-r,y+1]]);
                 fill(dc,0xFFFFFF,x-1,y-1,2,2);
+                if(r==3) { fill(dc,0xAAFFFF,x+1,y+1,2,1); }
             } else {
-                if (i%4==0) { line(dc,0xAAFFFF,x-(wind?3*d:1),y-2,x,y); }
+                if (i%4==0) { line(dc,0xAAFFFF,x-(wind?3*direction:1),y-2,x,y); }
                 fill(dc,i%3==0?0xAAFFFF:0xFFFFFF,x,y,2,1+(i%3==0?1:0));
             }
         }
