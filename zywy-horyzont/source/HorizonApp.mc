@@ -17,7 +17,13 @@ function hzAbs(v) { return v < 0 ? -v : v; }
 function hzClamp(v,lo,hi) { return v < lo ? lo : (v > hi ? hi : v); }
 function hzTwo(n) { return n < 10 ? "0"+n.toString() : n.toString(); }
 function hzNum(n) { return n == null ? "—" : M.round(n.toFloat()).toNumber().toString(); }
-function hzTemp(n) { return n == null ? "—" : (n > 0 ? "+" : "") + hzNum(n) + "°"; }
+// Pixel width of the fill; do not mark a near-goal value as complete.
+function hzStepFill(steps,goal) {
+    if (steps==null || goal==null || goal<=0) { return -1; }
+    if (steps>=goal) { return 61; }
+    return hzClamp((steps.toFloat()*61.0/goal).toNumber(),0,60);
+}
+function hzTemp(n) { return n == null ? "—" : hzNum(n) + "°"; }
 function hzSteps(n) {
     if (n == null) { return "—"; }
     var a = n.toNumber();
@@ -175,6 +181,7 @@ class HorizonView extends Ui.WatchFace {
     private var _rawHeart = null;
     private var _steps = "—";
     private var _rawSteps = null;
+    private var _stepFill = -1;
     private var _body = "—";
     private var _battery = 0;
     private var _month = 1;
@@ -199,7 +206,6 @@ class HorizonView extends Ui.WatchFace {
     private var _events = null;
     private var _rise = null;
     private var _set = null;
-    private var _solarArc = 0;
     private var _targetAt = null;
     private var _targetCheckedAt = -1;
     private var _targetIsDawn = false;
@@ -207,16 +213,13 @@ class HorizonView extends Ui.WatchFace {
     private var _count = "—";
     private var _light = 2;
     private var _sunX = -1;
-    private var _sunY = -1;
     private var _moonX = -1;
-    private var _moonY = -1;
     private var _phase = 0;
     private var _moonSample = null;
     private var _moonAt = -1;
     private var _moonLat = null;
     private var _moonLon = null;
     private var _moonSampleX = -1;
-    private var _moonSampleY = -1;
     private var _paint;
     private var _fontClock;
     private var _fontStat;
@@ -250,7 +253,15 @@ class HorizonView extends Ui.WatchFace {
             _battery = hzClamp(S.getSystemStats().battery.toNumber(),0,100);
         }
         var steps = null;
-        try { steps = Monitor.getInfo().steps; } catch(e) { }
+        var goal = null;
+        try {
+            var info=Monitor.getInfo();
+            if (info!=null) {
+                steps=info.steps;
+                if (info has :stepGoal) { goal=info.stepGoal; }
+            }
+        } catch(e) { }
+        _stepFill=hzStepFill(steps,goal);
         if (steps!=_rawSteps) {
             _rawSteps=steps;
             _steps=hzSteps(steps);
@@ -294,7 +305,7 @@ class HorizonView extends Ui.WatchFace {
         dc.fillRectangle(0,118,280,162);
         _paint.draw(dc, _manual == 0 ? _anchorScene : _manual, _landmark, _month,
                     _kind, _wind, _windLeft, _light,
-                    _sunX,_sunY,_moonX,_moonY,_phase);
+                    _sunX,_moonX,_phase,_skyOn && _lat!=null && _lon!=null);
         displayData(dc);
     }
     function syncClock(moment) {
@@ -408,7 +419,6 @@ class HorizonView extends Ui.WatchFace {
             _events=[srSunDayEvents(day-1,_lat,_lon), srSunDayEvents(day,_lat,_lon), srSunDayEvents(day+1,_lat,_lon)];
             _rise=srSunEpoch(day,_lat,_lon,90.833,true);
             _set=srSunEpoch(day,_lat,_lon,90.833,false);
-            _solarArc=(_rise!=null && _set!=null) ? hzClamp(20+(_set-_rise)/1500,37,62) : 0;
             _targetAt=null;
         }
         // No need to search nearby civil events again while a known future
@@ -425,31 +435,30 @@ class HorizonView extends Ui.WatchFace {
             _count=(rem/60).toNumber().toString()+":"+hzTwo(rem%60);
         }
         var civilA=_events[1][0]; var civilZ=_events[1][1];
-        var clear = _kind == 1 || _kind == 2;
+        var daylight=false;
         if (_rise!=null && _set!=null && civilA!=null && civilZ!=null && _set>_rise) {
             if (now<civilA || now>=civilZ) {_light=0;}
             else if (now<_rise+2700) {_light=1;}
             else if (now>=_set-2700) {_light=3;}
             else {_light=2;}
-            if (_skyOn && clear && now>=_rise && now<_set) {
+            daylight=now>=_rise && now<_set;
+            if (_skyOn && daylight) {
                 var f=(now-_rise).toDouble()/(_set-_rise);
-                _sunX=(42+196*f).toNumber();
-                _sunY=(87-_solarArc*M.sin(f*M.PI)).toNumber();
+                _sunX=64+(152*f).toNumber();
             }
         }
-        if (_skyOn && clear) {
+        // The Moon occupies the lane at night, even behind weather overlays.
+        // Never show a disk below the astronomical horizon or during new moon.
+        if (_skyOn && !daylight && (_light==0 || (_rise!=null && _set!=null && _set>_rise))) {
             if (_moonSample==null || _moonAt<0 || now<_moonAt || now-_moonAt>=480 ||
                 hzAbs(_moonLat-_lat)>=0.02 || hzAbs(_moonLon-_lon)>=0.03) {
                 _moonSample=hzMoon(now,_lat,_lon);
                 _moonAt=now; _moonLat=_lat; _moonLon=_lon;
-                _moonSampleX=(140+100*hzClamp(_moonSample[1]/110.0,-1.0,1.0)).toNumber();
-                _moonSampleY=(87-65*hzClamp(_moonSample[0]/75.0,0.0,1.0)).toNumber();
+                _moonSampleX=140+(76*hzClamp(_moonSample[1]/110.0,-1.0,1.0)).toNumber();
             }
-            var moon=_moonSample;
-            if (moon[0]>0 && moon[2]>0 && (_light!=2 || (moon[2]!=4 && moon[0]>10))) {
-                _phase=moon[2];
+            if (_moonSample[0]>0 && _moonSample[2]>0) {
+                _phase=_moonSample[2];
                 _moonX=_moonSampleX;
-                _moonY=_moonSampleY;
             }
         }
     }
@@ -484,19 +493,10 @@ class HorizonView extends Ui.WatchFace {
         dc.fillRectangle(x+1,y+5,3,2);
     }
     function iconBodyBattery(dc,x,y,c) {
-        // Human-energy badge is octagonal and has no terminal or fill gauge.
-        // Keep the explicit BB prefix beside it.
+        // A cyan bolt is distinct from the white horizontal battery gauge.
         dc.setColor(c,G.COLOR_TRANSPARENT);
-        dc.drawLine(x-5,y-6,x+5,y-6);
-        dc.drawLine(x+5,y-6,x+7,y-4);
-        dc.drawLine(x+7,y-4,x+7,y+4);
-        dc.drawLine(x+7,y+4,x+5,y+6);
-        dc.drawLine(x+5,y+6,x-5,y+6);
-        dc.drawLine(x-5,y+6,x-7,y+4);
-        dc.drawLine(x-7,y+4,x-7,y-4);
-        dc.drawLine(x-7,y-4,x-5,y-6);
-        dc.fillPolygon([[x+1,y-4],[x-3,y+1],[x,y+1],[x-1,y+4],
-                        [x+3,y-1],[x,y-1]]);
+        dc.fillPolygon([[x+2,y-9],[x-7,y+1],[x-1,y+1],[x-3,y+8],
+                        [x+8,y-3],[x+1,y-3]]);
     }
     function iconBattery(dc,x,y) {
         // Device battery: horizontal rounded outline, terminal and gauge.
@@ -513,38 +513,44 @@ class HorizonView extends Ui.WatchFace {
     function displayData(dc) {
         label(dc,140,146,_fontClock,_clock,G.COLOR_WHITE);
         label(dc,140,184,_fontSmall,_date,0xAAAAAA);
-        var hrFont=_fontStat;
-        var width=dc.getTextWidthInPixels(_hr,hrFont);
-        if (width>48) { hrFont=_fontSmall; width=dc.getTextWidthInPixels(_hr,hrFont); }
-        iconHeart(dc,62-(width/2).toNumber()-2,206,_hrHint ? 0xAAAAAA : 0xFF5555);
-        label(dc,71,206,hrFont,_hr,G.COLOR_WHITE);
+        dc.setColor(0x555555,G.COLOR_TRANSPARENT);
+        dc.drawLine(100,196,100,216);
+        dc.drawLine(181,196,181,216);
+        iconHeart(dc,49,207,_hrHint ? 0xAAAAAA : 0xFF5555);
+        fit(dc,75,207,_hr,39,G.COLOR_WHITE);
+        iconSteps(dc,112,206,0x55FF55);
+        fit(dc,150,207,_steps,53,G.COLOR_WHITE);
+        if (_stepFill>=0) {
+            dc.setColor(0x555555,G.COLOR_TRANSPARENT);
+            dc.fillRectangle(110,218,61,3);
+            if (_stepFill>0) {
+                dc.setColor(0x55FF55,G.COLOR_TRANSPARENT);
+                dc.fillRectangle(110,218,_stepFill,3);
+            }
+        }
+        iconBodyBattery(dc,200,207,_body=="—" ? 0xAAAAAA : 0x55FFFF);
+        fit(dc,230,207,_body,39,G.COLOR_WHITE);
 
-        var font=_fontStat;
-        var stepsW=dc.getTextWidthInPixels(_steps,font);
-        if (stepsW>58) { font=_fontSmall; stepsW=dc.getTextWidthInPixels(_steps,font); }
-        iconSteps(dc,137-(stepsW/2).toNumber()-2,206,0xAAFFAA);
-        label(dc,146,206,font,_steps,G.COLOR_WHITE);
-
-        var body="BB "+_body;
-        var bodyFont=_fontStat;
-        var bodyW=dc.getTextWidthInPixels(body,bodyFont);
-        if (bodyW>60) { bodyFont=_fontSmall; bodyW=dc.getTextWidthInPixels(body,bodyFont); }
-        iconBodyBattery(dc,217-(bodyW/2).toNumber()-2,206,_body=="—" ? 0xAAAAAA : 0x55FFFF);
-        label(dc,224,206,bodyFont,body,G.COLOR_WHITE);
-
+        var temp=_t;
         var feels="ODCZ. "+_f;
         var b=_battery.toString()+"%";
-        var tw=dc.getTextWidthInPixels(_t,_fontSmall);
+        var tw=dc.getTextWidthInPixels(temp,_fontSmall);
         var fw=dc.getTextWidthInPixels(feels,_fontSmall);
         var bw=dc.getTextWidthInPixels(b,_fontSmall);
-        var left=140-((tw+fw+bw+28)/2).toNumber();
-        label(dc,left+(tw/2).toNumber(),225,_fontSmall,_t,G.COLOR_WHITE);
-        left+=tw+5;
-        label(dc,left+(fw/2).toNumber(),225,_fontSmall,feels,0xAAFFFF);
-        left+=fw+5;
-        iconBattery(dc,left+7,225);
-        label(dc,left+18+(bw/2).toNumber(),225,_fontSmall,b,G.COLOR_WHITE);
-        label(dc,140,249,_count=="—" ? _fontSmall : _fontStat,
+        // Space stays between the temperature, felt temperature, and device gauge.
+        var gap=tw+fw+bw+38>190 ? 5 : 8;
+        if (tw+fw+bw+32>190) {
+            feels="OD. "+_f;
+            fw=dc.getTextWidthInPixels(feels,_fontSmall);
+        }
+        var left=140-((tw+fw+bw+22+2*gap)/2).toNumber();
+        label(dc,left+(tw/2).toNumber(),230,_fontSmall,temp,G.COLOR_WHITE);
+        left+=tw+gap;
+        label(dc,left+(fw/2).toNumber(),230,_fontSmall,feels,0xAAFFFF);
+        left+=fw+gap;
+        iconBattery(dc,left+7,230);
+        label(dc,left+22+(bw/2).toNumber(),230,_fontSmall,b,G.COLOR_WHITE);
+        label(dc,140,251,_count=="—" ? _fontSmall : _fontStat,
               _count=="—" ? "ŚWIT / ZMR. —" : (_dawn ? "ŚWIT " : "ZMR. ")+_count,
               _dawn ? 0xAAFFFF : (_count=="—" ? 0xAAAAAA : 0xFFAA55));
     }

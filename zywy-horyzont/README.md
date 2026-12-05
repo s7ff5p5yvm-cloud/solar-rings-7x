@@ -1,4 +1,4 @@
-# Żywy Horyzont 1.3.2
+# Żywy Horyzont 1.4.0
 
 Wersja 1.3.2 usuwa wywołanie nieobsługiwane przez część oprogramowania Fenix 7X Pro przy porównywaniu lokalizacji. Krajobrazy i ustawienia pozostają bez zmian.
 
@@ -54,24 +54,19 @@ pomiar tętna sprzed maksymalnie 5 minut zamiast bieżącego odczytu.
   Dane obserwacji starsze niż trzy godziny znikają; szansa opadu lub
   burzy nie oznacza zjawiska już trwającego. To ilustracja bieżącego
   raportu Garmin, nie ostrzeżenie IMGW ani potwierdzenie śliskości.
-- **Niebo:** lokalne czasy wschodu i zachodu oraz civil twilight (−6°)
-  liczone na zegarku. Łuk słońca jest ilustracyjny; położenie Księżyca
-  to przybliżenie astronomiczne obserwowane z lokalnej pozycji, a wygląd
-  to osiem etapów fazy. Oba ukrywane pod ciężkimi chmurami i mgłą.
-  Można wyłączyć rysowanie ciał niebieskich w ustawieniach.
+- **Niebo:** łuk nad krajobrazem jest niezależny od pogody. Słońce
+  z promieniami przemieszcza się od lewej do prawej według lokalnych
+  godzin wschodu i zachodu. Po zachodzie łuk pokazuje przybliżony
+  Księżyc (osiem faz), jeśli jest nad horyzontem i nie ma nowiu.
+  Łuk jest ilustracyjny, nie jest kompasem. Można go wyłączyć.
+- **Kroki:** pasek pokazuje postęp do bieżącego celu ustawionego w Garminie;
+  przy braku celu nie jest wyświetlany. Turkusowa błyskawica oznacza Body Battery.
 - **MIP:** ilustracje 280×118 są przygotowane w palecie 64 kolorów.
-  Dziewięć typów to osobne ilustracje; krakowskie wieże, mglista Rabka
-  i mgliste Mazury mają własne kadry zamiast nakładki na wszystkie widoki.
-  Warianty sezonu, światła i pogody przygotowujemy podczas budowy, a tarcza
-  odwołuje się tylko do jednej bitmapy naraz. Mgła i chmury są częścią
-  kolorystyki, opady nakładają się na ilustrację. Zaznaczone na mapie
-  kadru sylwetki drzew i zabudowy zasłaniają tarcze Słońca i Księżyca.
-  Bez odświeżania na sekundę. Scenę oceniamy ponownie po zmianie nazwy
-  miejsca lub wyraźnej zmianie pozycji, bez zapisu, gdy widok się nie zmienił.
-  Pogodę, baterię i Body Battery odczytujemy co ok. 5 minut. Obliczenie
-  Księżyca w sprzyjającym niebie jest buforowane do 8 minut; przy mgle,
-  pełnym zachmurzeniu i wyłączonej opcji nie jest wykonywane. Brak
-  osobnej pracy w tle. Rzeczywiste zużycie baterii nie jest zmierzone.
+  Ten sam kadr dla danej scenerii zachowuje geometrię w każdej pogodzie.
+  Tarcza odwołuje się do jednej bitmapy naraz. Nie odświeża się co sekundę.
+  Pogodę, baterię i Body Battery odczytujemy co ok. 5 minut. Nocne
+  obliczenia Księżyca są buforowane do 8 minut. Bez nowego GPS,
+  odpytywania internetu czy dodatkowego zadania w tle.
 
 ## Sprawdzenie i budowa
 

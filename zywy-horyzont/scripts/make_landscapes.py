@@ -13,7 +13,7 @@ import json
 ROOT = Path(__file__).resolve().parents[1]
 W, H = 280, 118
 SCENES = ('city', 'town', 'mountains', 'coast', 'fields', 'mazury', 'tatry', 'forest')
-FOG_MASTER_SCENES = ('town', 'mazury')
+FOG_MASTER_SCENES = ()  # Keep the landmarks and crop fixed in every weather grade.
 # Order: spring, summer, autumn, winter. Phase: night, dawn, day, sunset.
 # Atmosphere: normal, cloud/rain, fog, snow; 4 is the dedicated storm grade.
 BASE_SKYLINES = {

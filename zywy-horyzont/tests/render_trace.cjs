@@ -13,17 +13,18 @@ const environment=vm.createContext({
  Ui:{WatchFace:class{},loadResource(f){loadedBitmaps++;return f;}}, App:{AppBase:class{},Storage:{getValue:()=>null}},
  M:nativeMath, console
 });
-vm.runInContext('Number.prototype.toNumber=function(){return Math.trunc(this)}; Number.prototype.toDouble=function(){return Number(this)}; Number.prototype.toFloat=function(){return Number(this)}; Array.prototype.size=function(){return this.length}; String.prototype.equals=function(s){return String(this)===String(s)}; String.prototype.toLower=function(){return String(this).toLowerCase()}; String.prototype.toCharArray=function(){return Array.from(String(this))};',environment);
+vm.runInContext('Number.prototype.format=function(){return String(this).padStart(3,0)}; Number.prototype.toNumber=function(){return Math.trunc(this)}; Number.prototype.toDouble=function(){return Number(this)}; Number.prototype.toFloat=function(){return Number(this)}; Array.prototype.size=function(){return this.length}; Array.prototype.add=function(v){this.push(v)}; String.prototype.equals=function(s){return String(this)===String(s)}; String.prototype.toLower=function(){return String(this).toLowerCase()}; String.prototype.toCharArray=function(){return Array.from(String(this))};',environment);
 function transpile(s){
  return s.replace(/^using[^\n]*\n/gm,'').replace(/^    private var /gm,'    ')
   .replace(/^    function /gm,'    ')
+  .replace(/info has :stepGoal/g, '"stepGoal" in info')
   .replace(/\bWatchFace\.initialize\(\);/g,'super.initialize?.();')
   .replace(/\bAppBase\.initialize\(\);/g,'super.initialize?.();')
   .replace(/\b(_[A-Za-z][A-Za-z0-9]*)\b/g,(a,_,offset,str)=>/^    $/.test(str.slice(str.lastIndexOf('\n',offset)+1,offset))?a:'this.'+a)
   .replace(/\{\s*:period=>new Time.Duration\((\d+)\),\s*:order=>History.ORDER_NEWEST_FIRST\s*\}/g,'({period:$1})')
-  .replace(/\b(syncClock|syncScenery|syncBody|syncSky|displayData|label|fit|iconHeart|iconSteps|iconBattery|iconBodyBattery|fill|circle|poly|line|moon|sun|stars|skyLine|glimmer|thinClouds|rain|lightning|cloudFlash|boltPath|flakes|iceGlaze|freezingRain|pellets|dryHaze|windCrest|windGrass|windFlag|windStreak|gust)\(dc,/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
+  .replace(/\b(syncClock|syncScenery|syncBody|syncSky|displayData|label|fit|iconHeart|iconSteps|iconBattery|iconBodyBattery|fill|circle|poly|line|drawArc|sunIcon|moonIcon|stars|skyLine|glimmer|thinClouds|rain|lightning|cloudFlash|boltPath|flakes|iceGlaze|freezingRain|pellets|dryHaze|windCrest|windGrass|windFlag|windStreak|gust)\(dc,/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
   .replace(/\b(stars|thinClouds|windMarker)\(dc\)/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
-  .replace(/\b(skyline|skyMotion)\(/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
+  .replace(/\b(skyline|arcY)\(/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
   .replace(/\b(syncClock|syncScenery|syncBody|syncSky|displayData)\(/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '||str.slice(offset-5,offset)==='this.'?a:'this.'+a);
 }
 vm.runInContext(read('build-landscapes/source/HorizonPremiumAssets.mc'),environment,{filename:'HorizonPremiumAssets.mc'});
@@ -88,22 +89,27 @@ for(const fixture of fixtures){
  const dc=recorder();
  const p=new Painter();
  const prior=loadedBitmaps;
- p.draw(dc,...args.slice(0,12));
+ const [s,l,m,wk,v,vl,light,sx,sy,mx,my,phase]=args;
+ const x=(t)=>t<0?-1:Math.max(64,Math.min(216,Math.round(64+(t-42)*152/196)));
+ const sky=[s,l,m,wk,v,vl,light,x(sx),x(mx),phase,true];
+ p.draw(dc,...sky);
  assert.equal(loadedBitmaps,prior+1);
- p.draw(recorder(),...args.slice(0,12)); // Same grade must reuse its reference.
+ p.draw(recorder(),...sky); // Same grade must reuse its reference.
  assert.equal(loadedBitmaps,prior+1);
  const assets=dc.ops.filter(([name])=>name==='drawBitmap');
  assert.equal(assets.length,1, id);
  const name=assets[0][4]+'.png';
  assert.ok(fs.existsSync(path.join(dir,'build-landscapes/resources',name)),name);
- if (id.endsWith('-mgla')) assert.equal(dc.ops.filter(([op])=>op==='drawLine').length,0,
-                                    'provided sun/moon must disappear in fog');
- if (id==='luczyce-noc') assert.ok(dc.ops.some(([op,c,...p])=>op==='drawLine' && c===0xffffff && p[0]>=92 && p[0]<=104),
-                                   'moon should remain visible in unobstructed sky');
- if (id==='baltyk-zachod') assert.ok(dc.ops.some(([op,c,...p])=>op==='drawLine' && c===0xffaa55 && p[1]<43),
-                                     'sun should remain visible above shore horizon');
+ if (id.endsWith('-mgla') && sx>=0) assert.ok(dc.ops.some(o=>o[0]==='drawLine'&&o[1]===0xffffaa),
+                                      'sun is visible on the independent lane in fog');
+ if (id==='luczyce-noc') assert.ok(dc.ops.some(o=>o[0]==='drawLine'&&o[1]===0xffffff),
+                                   'moon remains visible in the night lane');
+ if (id==='baltyk-zachod') assert.ok(dc.ops.some(o=>o[0]==='fillCircle'&&o[1]===0xffaa55&&o[2]>176),
+                                     'sun near the right endpoint at sunset');
  const w=new View();
  [w._clock,w._date,w._hr,w._steps,w._body,w._t,w._f,w._battery,w._count,w._dawn]=args.slice(12);
+ w._t=w._t.replace(/^\+/,''); w._f=w._f.replace(/^\+/,'');
+ w._stepFill=46;
  w._fontClock='clock';w._fontStat='stat';w._fontSmall='small';
  w.displayData(dc);
  // Face layout is a 280×280 round area. Every font cell must fit, including
@@ -116,7 +122,7 @@ for(const fixture of fixtures){
   const width=dc.getTextWidthInPixels(val,font);
   assert.ok(width>0);
   for (const xx of [x-width/2,x+width/2]) for(const yy of [y-fonts[font].height/2,y+fonts[font].height/2]){
-   assert.ok((xx-140)**2+(yy-140)**2<139**2,`${id} ${val} cell over round edge`);
+   assert.ok((xx-140)**2+(yy-140)**2<139**2,`${id} ${val} cell over round edge (${x},${y} width ${width} height ${fonts[font].height} xx ${xx} yy ${yy})`);
   }
   texts.push({x,y,left:x-width/2,right:x+width/2,value:val});
  }
@@ -194,21 +200,21 @@ assert.notEqual(run('hzPremiumScene(8,0)'),run('hzPremiumScene(6,0)'));
 assert.ok(!read('resources/settings/settings.xml').includes('value="7"'));
 {
  const first=recorder(),legacy=recorder(),clear=recorder();
- new Painter().draw(first,6,0,8,6,true,false,3,-1,-1,-1,-1,0);
- new Painter().draw(legacy,7,0,8,6,true,false,3,-1,-1,-1,-1,0);
+ new Painter().draw(first,6,0,8,6,true,false,3,-1,-1,0,true);
+ new Painter().draw(legacy,7,0,8,6,true,false,3,-1,-1,0,true);
  assert.deepEqual(first.ops,legacy.ops,'legacy 7 renders exactly the same lake and weather');
- new Painter().draw(clear,6,0,8,1,false,false,0,-1,-1,-1,-1,0);
+ new Painter().draw(clear,6,0,8,1,false,false,0,-1,-1,0,true);
  const phases=new Set();
  for(let phase=1;phase<=7;phase++){
    const moon=recorder();
-   new Painter().draw(moon,6,0,8,1,false,false,0,-1,-1,176,77,phase);
-   const shapes=moon.ops.filter(a=>a[0]==='drawLine'&&a[2]>=169&&a[2]<=182&&a[3]>=31&&a[3]<=43);
+   new Painter().draw(moon,6,0,8,1,false,false,0,-1,176,phase,true);
+   const shapes=moon.ops.filter(a=>a[0]==='drawLine'&&a[1]===0xffffff);
    assert.ok(shapes.length>0,`visible phase ${phase}`);
    phases.add(JSON.stringify(shapes));
  }
  assert.equal(phases.size,7,'all visible phase silhouettes are distinct');
  const newMoon=recorder();
- new Painter().draw(newMoon,6,0,8,1,false,false,0,-1,-1,176,77,0);
+ new Painter().draw(newMoon,6,0,8,1,false,false,0,-1,176,0,true);
  assert.deepEqual(newMoon.ops,clear.ops,'phase 0 has no visible disc');
 }
 assert.equal(run("hzWeatherKind(8)"),5);
@@ -241,7 +247,7 @@ for(const [scene,landmark] of [[1,0],[1,1],[2,0],[3,0],[4,0],[5,0],[6,0],[7,0],[
     ['mix',7,false],['ice',9,false],['freezing',10,false],['hail',11,false],['sleet',12,false],['haze',13,false],
   ]) {
     const dc=recorder();
-    new Painter().draw(dc,scene,landmark,11,wk,wind,false,2,-1,-1,-1,-1,0);
+    new Painter().draw(dc,scene,landmark,11,wk,wind,false,2,-1,-1,0,true);
     traces[name]=dc.ops;
     assert.equal(dc.ops.filter(o=>o[0]==='drawBitmap').length,1,`${name} must preserve scene ${scene}`);
   }
@@ -310,7 +316,7 @@ assert.equal(phases.size,8);
 // missing symbol 0x008000a6. Drawing-only fixtures never hit syncScenery.
 {
   const timepoint=time('2026-12-05T12:00Z');
-  let now=timepoint, manual=0, fix=null, weather=null;
+  let now=timepoint, manual=0, fix=null, weather=null, monitor={steps:null};
   const stamp=()=>({value:()=>now});
   const position=(lat,lon)=>({toDegrees:()=>run(`[${lat},${lon}]`)});
   const conditions=(lat,lon,condition=0)=>({observationTime:stamp(),
@@ -326,7 +332,7 @@ assert.equal(phases.size,8);
   environment.Position={getInfo:()=>fix};
   environment.History={getHeartRateHistory:()=>null,getBodyBatteryHistory:()=>null,ORDER_NEWEST_FIRST:0};
   environment.Activity={getActivityInfo:()=>({currentHeartRate:null})};
-  environment.Monitor={getInfo:()=>({steps:null})};
+  environment.Monitor={getInfo:()=>monitor};
   environment.App.Properties={getValue:k=>k==='scene'?manual:true};
   environment.App.Storage.setValue=()=>{};
   environment.Rez.Fonts={Clock:'clock',Stat:'stat',Small:'small'};
@@ -339,13 +345,19 @@ assert.equal(phases.size,8);
   assert.ok(ops.some(x=>x[0]==='drawBitmap'),'cold start without optional data');
   assert.equal(v._anchorScene,5);
   assert.equal(v._count,'—');
+  assert.equal(v._stepFill,-1);
+  assert.ok(!ops.some(o=>o[0]==='fillCircle'&&o[3]===43));
   now+=300;
-  weather=conditions(50.061,19.937);
+  monitor={steps:7353,stepGoal:10000};
+  weather=conditions(50.061,19.937,6);
   fix=gps(50.143,20.115);
   ops=draw();
   assert.equal(v._anchorScene,5,'GPS takes priority when local weather and fix coexist');
   assert.equal(v._lat,50.143);
-  assert.equal(v._kind,1);
+  assert.equal(v._kind,6);
+  assert.equal(v._stepFill,44);
+  assert.ok(ops.some(o=>o[0]==='fillCircle'&&o[1]===0xffaa55));
+  assert.deepEqual(draw(),[],'same minute does not redraw');
   assert.notEqual(v._count,'—');
   assert.ok(ops.some(x=>x[0]==='drawText'&&x[5]==='13:05'));
   now+=300;
@@ -363,6 +375,13 @@ assert.equal(phases.size,8);
   draw();
   assert.equal(v._manual,6,'old manual setting migrates during first refresh');
   assert.equal(v._kind,1);
+  assert.equal(v._moonSample,null,'no lunar calculation during daytime');
+  now=time('2026-12-05T22:00Z');
+  weather=conditions(49.397,22.452,5);
+  fix=gps(49.389,22.425);
+  monitor={steps:10000,stepGoal:10000};
+  draw();
+  assert.equal(v._stepFill,61);
   const oldMoon=v._moonSample;
   assert.ok(oldMoon);
   now+=300;
@@ -374,5 +393,25 @@ assert.equal(phases.size,8);
   assert.notEqual(v._moonSample,oldMoon,'moon sample refresh after eight minutes');
   assert.doesNotMatch(read('source/HorizonApp.mc'), /(?:M|Math)\.abs\s*\(/);
 }
-console.log("PASS: 30 rendered fixtures; scene-specific white lightning, illuminated cloud wisps and exact mirrored wind; all 54 Garmin codes, 160 weather/landscape combinations, minutely bitmap reuse, celestial masking, circular layout, 26 geographic examples and legacy lake migration, data freshness, seasons and Moon phases.");
+console.log("PASS: 30 rendered fixtures; scene-specific white lightning, illuminated cloud wisps and exact mirrored wind; all 54 Garmin codes, 160 weather/landscape combinations, minutely bitmap reuse, icons on a weather-independent celestial arc, circular layout, 26 geographic examples and legacy lake migration, data freshness, seasons and Moon phases.");
 console.log("PASS: cold start and five refreshes with GPS, Garmin Weather and firmware abs unavailable.");
+
+{
+ const painter = new Painter();
+ assert.equal(painter.arcY(64),43); assert.equal(painter.arcY(140),14); assert.equal(painter.arcY(216),43);
+ for(let x=64;x<=216;x++) {
+  for(const dx of [-10,10]) for(const dy of [-10,10])
+   assert.ok((x+dx-140)**2+(painter.arcY(x)+dy-140)**2 < 140**2, 'icon is inside the MIP circle');
+ }
+ for(let w=0;w<=13;w++) {
+  const dc=recorder(); painter.draw(dc,1,1,12,w,true,false,2,140,-1,0,true);
+  assert.ok(dc.ops.some(o=>o[0]==='fillCircle'&&o[1]===0xffaa55&&o[3]===14));
+  assert.equal(dc.ops.filter(o=>o[0]==='drawLine'&&o[1]===0xffffaa&&o[3]<24&&o[5]<24&&Math.abs(o[2]-140)<=8&&Math.abs(o[4]-140)<=8).length,8);
+ }
+ assert.equal(run('hzStepFill(0,10000)'),0);
+ assert.equal(run('hzStepFill(7353,10000)'),44);
+ assert.equal(run('hzStepFill(9999,10000)'),60);
+ assert.equal(run('hzStepFill(10000,10000)'),61);
+ assert.equal(run('hzStepFill(99999,10000)'),61);
+ assert.equal(run('hzStepFill(1,0)'),-1);
+}
