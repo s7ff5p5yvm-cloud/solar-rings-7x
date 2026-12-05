@@ -7,7 +7,6 @@ class HorizonArt {
     private var _bitmap = null;
     private var _assetKey = -1;
     private var _horizon = null;
-    private var _track = null;
 
     function initialize() {}
     function fill(dc,c,x,y,w,h) {
@@ -97,21 +96,7 @@ class HorizonArt {
         return 14+((29*t*t+2888)/5776).toNumber();
     }
     function drawArc(dc,sx,mx,phase) {
-        // Cache 26 points, independent of bitmap/style/season and never rebuilt.
-        if (_track==null) {
-            _track=[];
-            for(var x=64;x<=216;x+=6) { _track.add(arcY(x)); }
-        }
-        for(var i=0;i<_track.size();i++) {
-            var x=64+i*6;
-            var y=_track[i];
-            fill(dc,0x000055,x,y-1,3,3);
-            fill(dc,0xAAAAAA,x,y,3,1);
-        }
-        circle(dc,0x000055,64,43,3);
-        circle(dc,0xAAAAAA,64,43,1);
-        circle(dc,0x000055,216,43,3);
-        circle(dc,0xAAAAAA,216,43,1);
+        // Position follows the curve, but it is never drawn on the landscape.
         if (sx>=64) { sunIcon(dc,sx,arcY(sx)); }
         else if (mx>=64 && phase>0) { moonIcon(dc,mx,arcY(mx),phase); }
     }

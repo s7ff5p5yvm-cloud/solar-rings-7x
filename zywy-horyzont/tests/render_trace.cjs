@@ -415,3 +415,16 @@ console.log("PASS: cold start and five refreshes with GPS, Garmin Weather and fi
  assert.equal(run('hzStepFill(99999,10000)'),61);
  assert.equal(run('hzStepFill(1,0)'),-1);
 }
+
+{
+ const painter = new Painter();
+ const noIcon=recorder(), nightNoMoon=recorder(), withSun=recorder();
+ const args=[1,1,12,5,false,false,0,-1,-1,0];
+ painter.draw(noIcon,...args,false);
+ painter.draw(nightNoMoon,...args,true);
+ assert.deepEqual(noIcon.ops,nightNoMoon.ops,'no dotted track or endpoints, even at new moon');
+ painter.draw(withSun,1,1,12,5,false,false,2,140,-1,0,true);
+ const iconOps=withSun.ops.filter(o=>o[0]==='fillCircle'||o[0]==='drawLine');
+ assert.equal(iconOps.length,11,'sun only: three circles and eight rays');
+ assert.ok(iconOps.every(o=>o[2]>=130&&o[2]<=150),'all solar paint is local to the icon');
+}
