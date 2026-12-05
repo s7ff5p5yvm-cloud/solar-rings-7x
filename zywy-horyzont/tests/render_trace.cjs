@@ -22,7 +22,7 @@ function transpile(s){
   .replace(/\bAppBase\.initialize\(\);/g,'super.initialize?.();')
   .replace(/\b(_[A-Za-z][A-Za-z0-9]*)\b/g,(a,_,offset,str)=>/^    $/.test(str.slice(str.lastIndexOf('\n',offset)+1,offset))?a:'this.'+a)
   .replace(/\{\s*:period=>new Time.Duration\((\d+)\),\s*:order=>History.ORDER_NEWEST_FIRST\s*\}/g,'({period:$1})')
-  .replace(/\b(syncClock|syncScenery|syncBody|syncSky|displayData|label|fit|iconHeart|iconSteps|iconBattery|iconBodyBattery|fill|circle|poly|line|drawArc|sunIcon|moonIcon|stars|skyLine|glimmer|thinClouds|rain|lightning|cloudFlash|boltPath|flakes|iceGlaze|freezingRain|pellets|dryHaze|windCrest|windGrass|windFlag|windStreak|gust)\(dc,/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
+  .replace(/\b(syncClock|syncScenery|syncBody|syncSky|displayData|label|fit|iconHeart|iconSteps|iconBattery|iconBodyBattery|fill|circle|poly|line|drawArc|sunIcon|moonIcon|solarEnds|stars|skyLine|glimmer|thinClouds|rain|lightning|cloudFlash|boltPath|flakes|iceGlaze|freezingRain|pellets|dryHaze|windCrest|windGrass|windFlag|windStreak|gust)\(dc,/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
   .replace(/\b(stars|thinClouds|windMarker)\(dc\)/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
   .replace(/\b(skyline|arcY)\(/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
   .replace(/\b(syncClock|syncScenery|syncBody|syncSky|displayData)\(/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '||str.slice(offset-5,offset)==='this.'?a:'this.'+a);
@@ -424,7 +424,10 @@ console.log("PASS: cold start and five refreshes with GPS, Garmin Weather and fi
  painter.draw(nightNoMoon,...args,true);
  assert.deepEqual(noIcon.ops,nightNoMoon.ops,'no dotted track or endpoints, even at new moon');
  painter.draw(withSun,1,1,12,5,false,false,2,140,-1,0,true);
- const iconOps=withSun.ops.filter(o=>o[0]==='fillCircle'||o[0]==='drawLine');
+ const markOps=withSun.ops.filter(o=>(o[0]==='fillCircle'||o[0]==='drawLine')&&o[3]>=55);
+ const iconOps=withSun.ops.filter(o=>(o[0]==='fillCircle'||o[0]==='drawLine')&&o[3]<55);
+ assert.equal(markOps.length,10,'five small render ops per endpoint');
+ assert.ok(markOps.every(o=>o[2]>=60&&o[2]<=68 || o[2]>=212&&o[2]<=220),'endpoints only, no track');
  assert.equal(iconOps.length,11,'sun only: three circles and eight rays');
  assert.ok(iconOps.every(o=>o[2]>=130&&o[2]<=150),'all solar paint is local to the icon');
 }

@@ -1,4 +1,4 @@
-# Żywy Horyzont 1.4.1
+# Żywy Horyzont 1.4.2
 
 Wersja 1.3.2 usuwa wywołanie nieobsługiwane przez część oprogramowania Fenix 7X Pro przy porównywaniu lokalizacji. Krajobrazy i ustawienia pozostają bez zmian.
 
@@ -56,7 +56,8 @@ pomiar tętna sprzed maksymalnie 5 minut zamiast bieżącego odczytu.
   raportu Garmin, nie ostrzeżenie IMGW ani potwierdzenie śliskości.
 - **Niebo:** tor nad krajobrazem jest niezależny od pogody; linia toru jest niewidoczna. Słońce
   z promieniami przemieszcza się od lewej do prawej według lokalnych
-  godzin wschodu i zachodu. Po zachodzie łuk pokazuje przybliżony
+  godzin wschodu i zachodu. Za dnia dwa małe symbole horyzontu oznaczają
+  wschód i zachód. Po zachodzie łuk pokazuje przybliżony
   Księżyc (osiem faz), jeśli jest nad horyzontem i nie ma nowiu.
   Łuk jest ilustracyjny, nie jest kompasem. Można go wyłączyć.
 - **Kroki:** pasek pokazuje postęp do bieżącego celu ustawionego w Garminie;

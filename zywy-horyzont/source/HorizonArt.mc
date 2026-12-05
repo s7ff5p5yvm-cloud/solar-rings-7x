@@ -97,8 +97,25 @@ class HorizonArt {
     }
     function drawArc(dc,sx,mx,phase) {
         // Position follows the curve, but it is never drawn on the landscape.
-        if (sx>=64) { sunIcon(dc,sx,arcY(sx)); }
+        if (sx>=64) {
+            solarEnds(dc,64,61,true);
+            solarEnds(dc,216,61,false);
+            sunIcon(dc,sx,arcY(sx));
+        }
         else if (mx>=64 && phase>0) { moonIcon(dc,mx,arcY(mx),phase); }
+    }
+    function solarEnds(dc,x,y,rise) {
+        // Mark sunrise/sunset independently of the invisible motion path.
+        // Positioned below the icon even when it touches an endpoint.
+        var color=rise ? 0xFFFFAA : 0xFFAA55;
+        var tip=y+(rise?-4:1);
+        var tail=y+(rise?1:-4);
+        var shoulder=tip+(rise?2:-2);
+        circle(dc,0x000055,x,y,6);
+        line(dc,color,x-4,y+3,x+4,y+3);
+        line(dc,color,x,tip,x,tail);
+        line(dc,color,x-2,shoulder,x,tip);
+        line(dc,color,x,tip,x+2,shoulder);
     }
     function sunIcon(dc,x,y) {
         circle(dc,0x000055,x,y,10);
