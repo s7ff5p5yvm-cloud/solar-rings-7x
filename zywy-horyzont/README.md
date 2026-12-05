@@ -1,4 +1,6 @@
-# Żywy Horyzont 1.3.1
+# Żywy Horyzont 1.3.2
+
+Wersja 1.3.2 usuwa wywołanie nieobsługiwane przez część oprogramowania Fenix 7X Pro przy porównywaniu lokalizacji. Krajobrazy i ustawienia pozostają bez zmian.
 
 Osobna tarcza Connect IQ dla Garmin fēnix 7X Pro i wersji Solar bez Wi‑Fi.
 Solar Rings nie jest zależnością. Bez IMGW, serwera, ciągłych animacji

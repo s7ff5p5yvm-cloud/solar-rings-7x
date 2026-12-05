@@ -24,7 +24,7 @@ function transpile(s){
   .replace(/\b(syncClock|syncScenery|syncBody|syncSky|displayData|label|fit|iconHeart|iconSteps|iconBattery|iconBodyBattery|fill|circle|poly|line|moon|sun|stars|skyLine|glimmer|thinClouds|rain|lightning|cloudFlash|boltPath|flakes|iceGlaze|freezingRain|pellets|dryHaze|windCrest|windGrass|windFlag|windStreak|gust)\(dc,/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
   .replace(/\b(stars|thinClouds|windMarker)\(dc\)/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
   .replace(/\b(skyline|skyMotion)\(/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '?a:'this.'+a)
-  .replace(/\b(syncClock|syncScenery|syncBody|syncSky|displayData)\(/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset).trim()===''||str.slice(offset-5,offset)==='this.'?a:'this.'+a);
+  .replace(/\b(syncClock|syncScenery|syncBody|syncSky|displayData)\(/g,(a,fn,offset,str)=>str.slice(str.lastIndexOf('\n',offset)+1,offset)==='    '||str.slice(offset-5,offset)==='this.'?a:'this.'+a);
 }
 vm.runInContext(read('build-landscapes/source/HorizonPremiumAssets.mc'),environment,{filename:'HorizonPremiumAssets.mc'});
 for (const name of ['HorizonAstro','HorizonArt','HorizonApp']) vm.runInContext(transpile(read('source/'+name+'.mc')),environment,{filename:name+'.mc'});
@@ -305,4 +305,74 @@ for(let day=1;day<=30;day++){
  phases.add(moon[2]);
 }
 assert.equal(phases.size,8);
+
+// Exercise the real onUpdate lifecycle with a stub for Fenix firmware
+// missing symbol 0x008000a6. Drawing-only fixtures never hit syncScenery.
+{
+  const timepoint=time('2026-12-05T12:00Z');
+  let now=timepoint, manual=0, fix=null, weather=null;
+  const stamp=()=>({value:()=>now});
+  const position=(lat,lon)=>({toDegrees:()=>run(`[${lat},${lon}]`)});
+  const conditions=(lat,lon,condition=0)=>({observationTime:stamp(),
+    condition,temperature:5,feelsLikeTemperature:2,windSpeed:2,windBearing:0,
+    observationLocationPosition:position(lat,lon),observationLocationName:null});
+  const gps=(lat,lon)=>({position:position(lat,lon),when:stamp()});
+  environment.M.abs=()=>{throw new Error('0x008000a6 unavailable');};
+  environment.Time={now:stamp,FORMAT_SHORT:0,Duration:function(){}};
+  environment.Calendar={info:()=>({month:12,day_of_week:7,day:5})};
+  environment.S={getClockTime:()=>({hour:13,min:Math.trunc((now-timepoint)/60),timeZoneOffset:3600}),
+    getDeviceSettings:()=>({is24Hour:true}),getSystemStats:()=>({battery:94})};
+  environment.Weather={getCurrentConditions:()=>weather};
+  environment.Position={getInfo:()=>fix};
+  environment.History={getHeartRateHistory:()=>null,getBodyBatteryHistory:()=>null,ORDER_NEWEST_FIRST:0};
+  environment.Activity={getActivityInfo:()=>({currentHeartRate:null})};
+  environment.Monitor={getInfo:()=>({steps:null})};
+  environment.App.Properties={getValue:k=>k==='scene'?manual:true};
+  environment.App.Storage.setValue=()=>{};
+  environment.Rez.Fonts={Clock:'clock',Stat:'stat',Small:'small'};
+  const v=new View();
+  v.initialize();
+  v.onLayout(recorder());
+  v.onShow();
+  const draw=()=>{const dc=recorder();v.onUpdate(dc);return dc.ops;};
+  let ops=draw();
+  assert.ok(ops.some(x=>x[0]==='drawBitmap'),'cold start without optional data');
+  assert.equal(v._anchorScene,5);
+  assert.equal(v._count,'—');
+  now+=300;
+  weather=conditions(50.061,19.937);
+  fix=gps(50.143,20.115);
+  ops=draw();
+  assert.equal(v._anchorScene,5,'GPS takes priority when local weather and fix coexist');
+  assert.equal(v._lat,50.143);
+  assert.equal(v._kind,1);
+  assert.notEqual(v._count,'—');
+  assert.ok(ops.some(x=>x[0]==='drawText'&&x[5]==='13:05'));
+  now+=300;
+  weather=conditions(50.061,19.937,6);
+  fix=gps(49.397,22.452);
+  ops=draw();
+  assert.equal(v._anchorScene,6,'faraway GPS switches to generic lake');
+  assert.equal(v._kind,0,'old region weather not drawn');
+  assert.equal(v._t,'—');
+  assert.ok(ops.some(x=>x[0]==='drawBitmap'));
+  now+=300;
+  weather=conditions(49.397,22.452);
+  fix=gps(49.389,22.425);
+  manual=7;
+  draw();
+  assert.equal(v._manual,6,'old manual setting migrates during first refresh');
+  assert.equal(v._kind,1);
+  const oldMoon=v._moonSample;
+  assert.ok(oldMoon);
+  now+=300;
+  fix=gps(49.389,22.400);
+  draw();
+  assert.equal(v._moonSample,oldMoon,'same moon sample under thresholds');
+  now+=300;
+  draw();
+  assert.notEqual(v._moonSample,oldMoon,'moon sample refresh after eight minutes');
+  assert.doesNotMatch(read('source/HorizonApp.mc'), /(?:M|Math)\.abs\s*\(/);
+}
 console.log("PASS: 30 rendered fixtures; scene-specific white lightning, illuminated cloud wisps and exact mirrored wind; all 54 Garmin codes, 160 weather/landscape combinations, minutely bitmap reuse, celestial masking, circular layout, 26 geographic examples and legacy lake migration, data freshness, seasons and Moon phases.");
+console.log("PASS: cold start and five refreshes with GPS, Garmin Weather and firmware abs unavailable.");

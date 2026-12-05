@@ -11,6 +11,9 @@ using Toybox.Time.Gregorian as Calendar;
 using Toybox.WatchUi as Ui;
 using Toybox.Weather as Weather;
 
+// Do not dispatch Math.abs or Numeric.abs: some 7X Pro firmware
+// reports symbol 0x008000a6 missing during location/sky updates.
+function hzAbs(v) { return v < 0 ? -v : v; }
 function hzClamp(v,lo,hi) { return v < lo ? lo : (v > hi ? hi : v); }
 function hzTwo(n) { return n < 10 ? "0"+n.toString() : n.toString(); }
 function hzNum(n) { return n == null ? "—" : M.round(n.toFloat()).toNumber().toString(); }
@@ -368,11 +371,11 @@ class HorizonView extends Ui.WatchFace {
             var p=Position.getInfo();
             if (p!=null && p.position!=null && hzFresh(now,p.when,1800)) {
                 var fix=p.position.toDegrees();
-                if (pos!=null && (M.abs(pos[0]-fix[0])>0.4 || M.abs(pos[1]-fix[1])>0.6)) {
+                if (pos!=null && (hzAbs(pos[0]-fix[0])>0.4 || hzAbs(pos[1]-fix[1])>0.6)) {
                     // Weather belongs to a different location; do not draw it.
                     _kind=0; _wind=false; _windLeft=false; _t="—"; _f="—";
                     name="";
-                } else if (pos!=null && (M.abs(pos[0]-fix[0])>0.065 || M.abs(pos[1]-fix[1])>0.09)) {
+                } else if (pos!=null && (hzAbs(pos[0]-fix[0])>0.065 || hzAbs(pos[1]-fix[1])>0.09)) {
                     // Same weather region but not a confident municipality.
                     name="";
                 }
@@ -382,7 +385,7 @@ class HorizonView extends Ui.WatchFace {
         if (pos!=null && pos.size()>=2 && pos[0]>=-90.0 && pos[0]<=90.0 && pos[1]>=-180.0 && pos[1]<=180.0) {
             _lat=pos[0]; _lon=pos[1];
             if (_lastLat==null || !_lastSceneName.equals(name) ||
-                    M.abs(_lat-_lastLat)>=0.015 || M.abs(_lon-_lastLon)>=0.020) {
+                    hzAbs(_lat-_lastLat)>=0.015 || hzAbs(_lon-_lastLon)>=0.020) {
                 _lastLat=_lat; _lastLon=_lon; _lastSceneName=name;
                 _anchorScene=hzPlaceScene(_lat,_lon,name);
                 if (_lastAuto!=_anchorScene) {
@@ -400,7 +403,7 @@ class HorizonView extends Ui.WatchFace {
             return;
         }
         var day=srSunSolarDay(now,_lon);
-        if (_events==null || day!=_solarDay || M.abs(_lat-_solarLat)>=0.01 || M.abs(_lon-_solarLon)>=0.01) {
+        if (_events==null || day!=_solarDay || hzAbs(_lat-_solarLat)>=0.01 || hzAbs(_lon-_solarLon)>=0.01) {
             _solarDay=day; _solarLat=_lat; _solarLon=_lon;
             _events=[srSunDayEvents(day-1,_lat,_lon), srSunDayEvents(day,_lat,_lon), srSunDayEvents(day+1,_lat,_lon)];
             _rise=srSunEpoch(day,_lat,_lon,90.833,true);
@@ -436,7 +439,7 @@ class HorizonView extends Ui.WatchFace {
         }
         if (_skyOn && clear) {
             if (_moonSample==null || _moonAt<0 || now<_moonAt || now-_moonAt>=480 ||
-                M.abs(_moonLat-_lat)>=0.02 || M.abs(_moonLon-_lon)>=0.03) {
+                hzAbs(_moonLat-_lat)>=0.02 || hzAbs(_moonLon-_lon)>=0.03) {
                 _moonSample=hzMoon(now,_lat,_lon);
                 _moonAt=now; _moonLat=_lat; _moonLon=_lon;
                 _moonSampleX=(140+100*hzClamp(_moonSample[1]/110.0,-1.0,1.0)).toNumber();
