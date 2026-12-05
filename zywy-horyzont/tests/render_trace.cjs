@@ -155,7 +155,6 @@ for(let crest=0;crest<4;crest++){
   assert.equal(polyA[point][1],polyB[point][1]);
  }
 }
-if(process.argv[2]) fs.writeFileSync(process.argv[2],JSON.stringify(all));
 const run=(expr)=>vm.runInContext(expr,environment);
 assert.equal(run("hzSceneAt(50.061,19.937)"),1);
 assert.equal(run("hzSceneAt(49.609,19.965)"),2);
@@ -391,6 +390,36 @@ assert.equal(phases.size,8);
   now+=300;
   draw();
   assert.notEqual(v._moonSample,oldMoon,'moon sample refresh after eight minutes');
+  // The user's December fog photo (16:32 CET) occurs after civil dusk.
+  const day=run('srSunSolarDay('+timepoint+',19.937)');
+  const set=run(`srSunEpoch(${day},50.061,19.937,90.833,false)`);
+  const dusk=run(`srSunEpoch(${day},50.061,19.937,96,false)`);
+  fix=null;
+  manual=0;
+  let frames=[];
+  for(const [suffix,epoch,light,asset,count] of [
+    ['przed-zachodem',set-60,3,574,'ZMR.'],
+    ['zmierzch',set+300,4,897,'ZMR.'],
+    ['noc',dusk+60,0,562,'ŚWIT'],
+    ['zdjecie-1632',time('2026-12-05T15:32Z'),0,562,'ŚWIT'],
+  ]) {
+    now=epoch;
+    weather=conditions(50.061,19.937,8);
+    environment.S.getClockTime=()=>({hour:new Date(now*1000+3600000).getUTCHours(),
+      min:new Date(now*1000).getUTCMinutes(),timeZoneOffset:3600});
+    ops=draw();
+    assert.equal(v._anchorScene,1);
+    assert.equal(v._landmark,1);
+    assert.equal(v._kind,5);
+    assert.equal(v._light,light);
+    assert.equal(ops.find(o=>o[0]==='drawBitmap')[4],`Landscape_${asset}`);
+    assert.equal(v._dawn,count==='ŚWIT');
+    assert.equal(v._sunX>=0,light===3);
+    assert.equal(v._moonX,-1,'Kraków evening moon is below the horizon');
+    frames.push(ops);
+    all['krakow-mgla-'+suffix]=ops;
+  }
+  assert.deepEqual(frames[2].find(o=>o[0]==='drawBitmap'),frames[3].find(o=>o[0]==='drawBitmap'));
   assert.doesNotMatch(read('source/HorizonApp.mc'), /(?:M|Math)\.abs\s*\(/);
 }
 console.log("PASS: 30 rendered fixtures; scene-specific white lightning, illuminated cloud wisps and exact mirrored wind; all 54 Garmin codes, 160 weather/landscape combinations, minutely bitmap reuse, icons on a weather-independent celestial arc, circular layout, 26 geographic examples and legacy lake migration, data freshness, seasons and Moon phases.");
@@ -431,3 +460,5 @@ console.log("PASS: cold start and five refreshes with GPS, Garmin Weather and fi
  assert.equal(iconOps.length,11,'sun only: three circles and eight rays');
  assert.ok(iconOps.every(o=>o[2]>=130&&o[2]<=150),'all solar paint is local to the icon');
 }
+
+if(process.argv[2]) fs.writeFileSync(process.argv[2],JSON.stringify(all));

@@ -24,7 +24,7 @@ class LandscapeCheck(unittest.TestCase):
             self.assertEqual(im.getchannel('A').getextrema(),(255,255))
     def test_palette_and_identifiers(self):
         refs=re.findall(r'<bitmap id="(\w+)"', (BUILD/'landscapes.xml').read_text())
-        self.assertEqual(len(refs),9*4*4*5)
+        self.assertEqual(len(refs),9*4*5*5)
         self.assertEqual(len(set(refs)),len(refs))
         for ref in refs:
             image=Image.open(BUILD/(ref+'.png')).convert('RGB')
@@ -52,6 +52,25 @@ class LandscapeCheck(unittest.TestCase):
                 storm=load_l(576+scene*16+season*4+2)
                 self.assertIsNotNone(ImageChops.difference(rain,storm).getbbox())
                 self.assertLess(luminance(storm),luminance(rain),f"{scene=} {season=}")
+    def test_civil_dusk_darkens_all_weather_and_night_is_darker(self):
+        for scene in range(9):
+            for season in range(4):
+                for atm in range(5):
+                    base=scene*64+season*16
+                    storm=576+scene*16+season*4
+                    day=load_l(storm+2 if atm==4 else base+8+atm)
+                    night=load_l(storm if atm==4 else base+atm)
+                    dusk=load_l(720+scene*20+season*5+atm)
+                    self.assertLess(luminance(dusk),luminance(day)*0.90,(scene,season,atm))
+                    self.assertLess(luminance(night),luminance(dusk)*0.89,(scene,season,atm))
+        # Kraków, December, fog, top strip visible within the round bezel.
+        night=load_l(8*64+3*16+2).crop((89,14,191,37))
+        dusk=load_l(720+8*20+3*5+2).crop((89,14,191,37))
+        self.assertLess(luminance(night),41)
+        self.assertLess(luminance(night),luminance(dusk))
+        reds,greens,blues=[luminance(Image.merge('RGB',(c,c,c))) for c in night.split()]
+        self.assertGreater(blues,2*max(reds,greens))
+
     def test_artwork_is_not_reused_for_other_scenes(self):
         for s in range(8):
             self.assertIsNotNone(ImageChops.difference(load_l(s*64+24),load_l((s+1)*64+24)).getbbox())

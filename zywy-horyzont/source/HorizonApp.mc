@@ -438,6 +438,7 @@ class HorizonView extends Ui.WatchFace {
         var daylight=false;
         if (_rise!=null && _set!=null && civilA!=null && civilZ!=null && _set>_rise) {
             if (now<civilA || now>=civilZ) {_light=0;}
+            else if (now>=_set) {_light=4;}
             else if (now<_rise+2700) {_light=1;}
             else if (now>=_set-2700) {_light=3;}
             else {_light=2;}

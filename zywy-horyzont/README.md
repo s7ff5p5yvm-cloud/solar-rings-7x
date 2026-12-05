@@ -1,4 +1,6 @@
-# Żywy Horyzont 1.4.2
+# Żywy Horyzont 1.4.3
+
+Po zachodzie sceneria przechodzi w chłodny błękit zmierzchu, a po zmierzchu cywilnym w głęboki granat. Pogoda i kadr pozostają te same.
 
 Wersja 1.3.2 usuwa wywołanie nieobsługiwane przez część oprogramowania Fenix 7X Pro przy porównywaniu lokalizacji. Krajobrazy i ustawienia pozostają bez zmian.
 

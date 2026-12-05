@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 W, H = 280, 118
 SCENES = ('city', 'town', 'mountains', 'coast', 'fields', 'mazury', 'tatry', 'forest')
 FOG_MASTER_SCENES = ()  # Keep the landmarks and crop fixed in every weather grade.
-# Order: spring, summer, autumn, winter. Phase: night, dawn, day, sunset.
+# Order: spring, summer, autumn, winter. Phase: night, dawn, day, pre-sunset, civil dusk.
 # Atmosphere: normal, cloud/rain, fog, snow; 4 is the dedicated storm grade.
 BASE_SKYLINES = {
     # Conservative default. Use skyline.json when the artwork silhouette varies.
@@ -82,6 +82,9 @@ def grade(rgb, prepared, season, phase, atmosphere, original_fog=False):
                 r*=1-0.39*sky;g*=1-0.33*sky;b=b*(1-0.15*sky)+11*sky
                 if sky<0.20 and sr>sg+13 and sg>sb+28 and sr>152:
                     r+=53;g+=32
+            elif phase==4:
+                # After sunset: cool light persists, but direct warm light is gone.
+                r=r*0.49+5;g=g*0.52+9;b=b*0.64+23
             elif phase==1 or phase==3:
                 warm=falloff * ((1.0-x) if phase==1 else x)
                 if phase==1:
@@ -126,6 +129,7 @@ def grade(rgb, prepared, season, phase, atmosphere, original_fog=False):
             elif atmosphere==2:
                 mix=min(0.94,0.10+0.57*fog+0.14*lowmist+0.11*sky)
                 if phase==0: tr,tg,tb=62,73,102;mix*=0.56
+                elif phase==4: tr,tg,tb=67,84,124;mix*=0.86
                 elif phase==1 or phase==3: tr,tg,tb=159+(falloff*21),166,187
                 else: tr,tg,tb=161,177,190
                 r=r*(1-mix)+tr*mix;g=g*(1-mix)+tg*mix;b=b*(1-mix)+tb*mix
@@ -134,7 +138,17 @@ def grade(rgb, prepared, season, phase, atmosphere, original_fog=False):
                 mix=ground+(0.31-ground)*sky
                 tr,tg,tb=217-42*sky,230-43*sky,245-40*sky
                 if phase==0: tr,tg,tb=(72,101,132);mix*=0.71
+                elif phase==4: tr,tg,tb=(101,115,148);mix*=0.84
                 r=r*(1-mix)+tr*mix;g=g*(1-mix)+tg*mix;b=b*(1-mix)+tb*mix
+        # Apply last, so fog, clouds and snow cannot bring back a bright
+        # daytime sky. Keep some luminance in the mist/far buildings, and
+        # preserve warm lamps in the foreground on the coarse MIP palette.
+        if phase in (0,4):
+            upper=max(sky,0.65*pale)
+            if phase==0:
+                r*=0.76-0.31*upper;g*=0.73-0.28*upper;b=b*(0.78-0.12*upper)+10*upper
+            else:
+                r*=0.92-0.30*upper;g*=0.91-0.26*upper;b=b*(0.91-0.16*upper)+9*upper
         bayer=42.5+(bayer-42.5)*(0.35 if original_fog else 1.0)
         ri=max(0,min(3,int((r+bayer)/85.)))
         gi=max(0,min(3,int((g+bayer)/85.)))
@@ -217,11 +231,24 @@ def generate(artdir,outdir):
                 pm.save(resources/(name+'.png'),optimize=True,bits=8)
                 decls.append(f'  <bitmap id="{name}" filename="{name}.png" compress="true" dithering="none"/>')
                 funcs.append(f'        case {key}: return Rez.Drawables.{name};')
+        for season in range(4):
+            for atm in range(5):
+                key=len(scenes)*80+id_*20+season*5+atm
+                name=f'Landscape_{key:03}'
+                data=grade(masters[scene],pos,season,4,atm)
+                pm=Image.frombytes('P',(W,H),bytes(data))
+                pm.putpalette(PAL_LINEAR)
+                pm.save(resources/(name+'.png'),optimize=True,bits=8)
+                decls.append(f'  <bitmap id="{name}" filename="{name}.png" compress="true" dithering="none"/>')
+                funcs.append(f'        case {key}: return Rez.Drawables.{name};')
     decls.append('</drawables>')
     funcs.extend(
         ['    }','    return Rez.Drawables.Landscape_000;', '}',
          'function hzStormResourceKey(scene,season,light) {',
          f'    return {len(scenes)*64}+scene*16+season*4+light;',
+         '}',
+         'function hzDuskResourceKey(scene,season,atmosphere) {',
+         f'    return {len(scenes)*80}+scene*20+season*5+atmosphere;',
          '}',
          'function hzPremiumScene(scene,landmark) {',
          *( [f'    if (scene==1 && landmark==1) {{ return {scenes.index("krakow")}; }}'] if 'krakow' in scenes else []),
@@ -238,7 +265,7 @@ def generate(artdir,outdir):
     funcs+=['    }', f'    return {json.dumps(skylines["fields"])};', '}']
     (resources/'landscapes.xml').write_text('\n'.join(decls)+'\n')
     (src/'HorizonPremiumAssets.mc').write_text('\n'.join(funcs)+'\n')
-    print(f'Generated {len(scenes)*80} indexed bitmaps from {len(scenes)} landscapes'
+    print(f'Generated {len(scenes)*100} indexed bitmaps from {len(scenes)} landscapes'
           f' ({sum(p.stat().st_size for p in resources.glob("*.png"))} PNG bytes)')
 
 def main():

@@ -34,7 +34,8 @@ class HorizonArt {
         else if(wk==4 || wk==7) { atmosphere=3; }
         else if(wk==0 || wk==3 || wk==6 || wk>=8) { atmosphere=1; }
         var key=((sceneId*4+season)*4+light)*4+atmosphere;
-        if(wk==6) { key=hzStormResourceKey(sceneId,season,light); }
+        if(light==4) { key=hzDuskResourceKey(sceneId,season,wk==6 ? 4 : atmosphere); }
+        else if(wk==6) { key=hzStormResourceKey(sceneId,season,light); }
         if(_assetKey!=key) {
             _assetKey=key;
             // Do not pin object with .get(); the 5.x graphics pool may evict
