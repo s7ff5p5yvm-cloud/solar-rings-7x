@@ -1,3 +1,4 @@
+# The meteoblue trial key belongs only in the watch app settings.
 name: "Solar Rings + meteoblue 3.27.18"
 on:
   workflow_dispatch:
