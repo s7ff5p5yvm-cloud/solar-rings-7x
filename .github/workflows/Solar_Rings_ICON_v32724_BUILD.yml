@@ -1,0 +1,62 @@
+name: "Solar Rings + ICON 3.27.24"
+on:
+  workflow_dispatch:
+  push:
+    branches: [test-icon-32720]
+    paths:
+      - "Solar_Rings_ICON_v32724_SOURCE.zip"
+      - ".github/workflows/Solar_Rings_ICON_v32724_BUILD.yml"
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate source and regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '8619695623742fc38a336df6cf7709f61865304c77e796b940dfbc1e5f138067  Solar_Rings_ICON_v32724_SOURCE.zip' | sha256sum -c
+          unzip -q Solar_Rings_ICON_v32724_SOURCE.zip -d build
+          (cd build/solar && python3 -m unittest discover -s tests_provider -p 'test_*.py' -v)
+      - name: Install Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Garmin Connect IQ SDK
+        uses: DuckSoft/setup-connectiq-actions@v1
+        with:
+          sdk-version: '9.3.0'
+          install-devices: 'true'
+      - name: Sign Solar Rings with the existing Garmin release key
+        env:
+          GARMIN_RELEASE_KEY: ${{ secrets.CONNECTIQ_DEVELOPER_KEY_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$GARMIN_RELEASE_KEY" || { echo 'Missing Garmin signing key'; exit 1; }
+          KEY=$(mktemp)
+          trap 'rm -f "$KEY"' EXIT
+          printf '%s' "$GARMIN_RELEASE_KEY" | base64 -d > "$KEY"
+          mkdir -p dist
+          for spec in "solar SolarRings7X_v32724"; do
+            read -r app output <<< "$spec"
+            monkeyc -f "build/$app/monkey.jungle" -d fenix7xpro -o "dist/$output.prg" -y "$KEY" -O 2
+            monkeyc -f "build/$app/monkey.jungle" -d fenix7xpronowifi -o "dist/${output}_nowifi.prg" -y "$KEY" -O 2
+            monkeyc -e -f "build/$app/monkey.jungle" -o "dist/$output.iq" -y "$KEY" -O 2
+            test -s "dist/$output.iq"
+          done
+          sha256sum dist/*.prg dist/*.iq > dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Solar_Rings_ICON_v32724_READY
+          path: |
+            dist/*.prg
+            dist/*.iq
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
