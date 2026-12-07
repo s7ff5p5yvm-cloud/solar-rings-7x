@@ -1,3 +1,4 @@
+# Isolated signing run; does not change the main or test branch.
 name: "Solar Rings + ICON 3.27.24"
 on:
   workflow_dispatch:
