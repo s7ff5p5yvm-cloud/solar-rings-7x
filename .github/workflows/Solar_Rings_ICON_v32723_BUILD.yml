@@ -1,11 +1,8 @@
-name: "Solar Rings + ICON 3.27.23"
+name: "Solar Rings + ICON 3.27.24"
 on:
   workflow_dispatch:
   push:
-    branches: [test-icon-32720]
-    paths:
-      - "Solar_Rings_ICON_v32723_SOURCE.zip"
-      - ".github/workflows/Solar_Rings_ICON_v32723_BUILD.yml"
+    branches: [build-solar-32724]
 permissions:
   contents: read
 jobs:
@@ -18,10 +15,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo '78f747873126d59abb9d9267d1a0936a6db999138c010474c6c70f0daecd1aa4  Solar_Rings_ICON_v32723_SOURCE.zip' | sha256sum -c
-          unzip -q Solar_Rings_ICON_v32723_SOURCE.zip -d build
+          echo 'bd5cc07319dce63ea89296f1643438888affae9e23f87a8a85a835fc5a34bd1e  Solar_Rings_ICON_v32724_SOURCE.zip' | sha256sum -c
+          unzip -q Solar_Rings_ICON_v32724_SOURCE.zip -d build
           (cd build/solar && python3 -m unittest discover -s tests_provider -p 'test_*.py' -v)
-          (cd build/alerts && python3 -m unittest discover -s tests -p 'test_*.py' -v && node tests/test_icon.cjs && node tests/test_details.cjs)
       - name: Install Java
         uses: actions/setup-java@v5
         with:
@@ -32,7 +28,7 @@ jobs:
         with:
           sdk-version: '9.3.0'
           install-devices: 'true'
-      - name: Sign both projects with the existing Garmin release key
+      - name: Sign Solar Rings with the existing Garmin release key
         env:
           GARMIN_RELEASE_KEY: ${{ secrets.CONNECTIQ_DEVELOPER_KEY_BASE64 }}
         shell: bash
@@ -44,7 +40,7 @@ jobs:
           trap 'rm -f "$KEY"' EXIT
           printf '%s' "$GARMIN_RELEASE_KEY" | base64 -d > "$KEY"
           mkdir -p dist
-          for spec in "solar SolarRings7X_v32723" "alerts AlertyMeteo_v131"; do
+          for spec in "solar SolarRings7X_v32724"; do
             read -r app output <<< "$spec"
             monkeyc -f "build/$app/monkey.jungle" -d fenix7xpro -o "dist/$output.prg" -y "$KEY" -O 2
             monkeyc -f "build/$app/monkey.jungle" -d fenix7xpronowifi -o "dist/${output}_nowifi.prg" -y "$KEY" -O 2
@@ -54,7 +50,7 @@ jobs:
           sha256sum dist/*.prg dist/*.iq > dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Solar_Rings_ICON_v32723_READY
+          name: Solar_Rings_ICON_v32724_READY
           path: |
             dist/*.prg
             dist/*.iq
