@@ -1,85 +1,58 @@
-name: Build Garmin Solar Rings 7X
-
+# Isolated signing run; does not change the main or test branch.
+name: "Solar Rings + ICON 3.27.24"
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-
 permissions:
   contents: read
-
 jobs:
   build:
-    name: Compile for fenix7xpro
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
     steps:
-      - name: Get project
-        uses: actions/checkout@v4
-
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - name: Validate source and regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'bd5cc07319dce63ea89296f1643438888affae9e23f87a8a85a835fc5a34bd1e  Solar_Rings_ICON_v32724_SOURCE.zip' | sha256sum -c
+          unzip -q Solar_Rings_ICON_v32724_SOURCE.zip -d build
+          (cd build/solar && python3 -m unittest discover -s tests_provider -p 'test_*.py' -v)
+      - name: Install Java
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Download Garmin Connect IQ SDK and device profiles
+      - name: Install Garmin Connect IQ SDK
         uses: DuckSoft/setup-connectiq-actions@v1
         with:
           sdk-version: '9.3.0'
           install-devices: 'true'
-
-      - name: Check SDK and device profile
-        run: |
-          monkeyc --version
-          echo 'Device definitions:'
-          ls -d "$HOME/.Garmin/ConnectIQ/Devices"/fenix7xpro* || true
-
-      - name: Prepare developer key
-        id: key
+      - name: Sign Solar Rings with the existing Garmin release key
         env:
-          SAVED_KEY_BASE64: ${{ secrets.CONNECTIQ_DEVELOPER_KEY_BASE64 }}
+          GARMIN_RELEASE_KEY: ${{ secrets.CONNECTIQ_DEVELOPER_KEY_BASE64 }}
         shell: bash
         run: |
           set -euo pipefail
-          if [ -n "$SAVED_KEY_BASE64" ]; then
-            printf '%s' "$SAVED_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/developer_key.der"
-            echo 'release_key=true' >> "$GITHUB_OUTPUT"
-            echo 'Using saved key from GitHub Actions Secrets.'
-          else
-            # Test builds only. Never reuse this temporary key to publish.
-            openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:4096 \
-              -out "$RUNNER_TEMP/test-developer-key.pem" 2>/dev/null
-            openssl pkcs8 -topk8 -inform PEM -outform DER \
-              -in "$RUNNER_TEMP/test-developer-key.pem" \
-              -out "$RUNNER_TEMP/developer_key.der" -nocrypt
-            echo 'release_key=false' >> "$GITHUB_OUTPUT"
-            echo 'Temporary test signing key created. Not for Connect IQ Store releases.'
-          fi
-          chmod 600 "$RUNNER_TEMP/developer_key.der"
-
-      - name: Compile watch face PRG
-        shell: bash
-        run: |
-          set -euo pipefail
+          umask 077
+          test -n "$GARMIN_RELEASE_KEY" || { echo 'Missing Garmin signing key'; exit 1; }
+          KEY=$(mktemp)
+          trap 'rm -f "$KEY"' EXIT
+          printf '%s' "$GARMIN_RELEASE_KEY" | base64 -d > "$KEY"
           mkdir -p dist
-          monkeyc -f monkey.jungle \
-            -d fenix7xpro \
-            -o dist/SolarRings7XPro.prg \
-            -y "$RUNNER_TEMP/developer_key.der" -w
-
-      - name: Export IQ for Store only with a saved release key
-        if: steps.key.outputs.release_key == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          monkeyc -e -f monkey.jungle \
-            -o dist/SolarRings7XPro.iq \
-            -y "$RUNNER_TEMP/developer_key.der" -w
-
-      - name: Upload compiled files
-        uses: actions/upload-artifact@v4
+          for spec in "solar SolarRings7X_v32724"; do
+            read -r app output <<< "$spec"
+            monkeyc -f "build/$app/monkey.jungle" -d fenix7xpro -o "dist/$output.prg" -y "$KEY" -O 2
+            monkeyc -f "build/$app/monkey.jungle" -d fenix7xpronowifi -o "dist/${output}_nowifi.prg" -y "$KEY" -O 2
+            monkeyc -e -f "build/$app/monkey.jungle" -o "dist/$output.iq" -y "$KEY" -O 2
+            test -s "dist/$output.iq"
+          done
+          sha256sum dist/*.prg dist/*.iq > dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
         with:
-          name: SolarRings7XPro-build
-          path: dist/
+          name: Solar_Rings_ICON_v32724_READY
+          path: |
+            dist/*.prg
+            dist/*.iq
+            dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
