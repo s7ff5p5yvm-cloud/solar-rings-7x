@@ -18,9 +18,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo '8619695623742fc38a336df6cf7709f61865304c77e796b940dfbc1e5f138067  Solar_Rings_ICON_v32724_SOURCE.zip' | sha256sum -c
+          echo 'bd5cc07319dce63ea89296f1643438888affae9e23f87a8a85a835fc5a34bd1e  Solar_Rings_ICON_v32724_SOURCE.zip' | sha256sum -c
           unzip -q Solar_Rings_ICON_v32724_SOURCE.zip -d build
           (cd build/solar && python3 -m unittest discover -s tests_provider -p 'test_*.py' -v)
+          (cd build/alerts && python3 -m unittest discover -s tests -p 'test_*.py' -v && node tests/test_icon.cjs && node tests/test_details.cjs)
       - name: Install Java
         uses: actions/setup-java@v5
         with:
@@ -31,7 +32,7 @@ jobs:
         with:
           sdk-version: '9.3.0'
           install-devices: 'true'
-      - name: Sign Solar Rings with the existing Garmin release key
+      - name: Sign both projects with the existing Garmin release key
         env:
           GARMIN_RELEASE_KEY: ${{ secrets.CONNECTIQ_DEVELOPER_KEY_BASE64 }}
         shell: bash
@@ -43,7 +44,7 @@ jobs:
           trap 'rm -f "$KEY"' EXIT
           printf '%s' "$GARMIN_RELEASE_KEY" | base64 -d > "$KEY"
           mkdir -p dist
-          for spec in "solar SolarRings7X_v32724"; do
+          for spec in "solar SolarRings7X_v32724" "alerts AlertyMeteo_v131"; do
             read -r app output <<< "$spec"
             monkeyc -f "build/$app/monkey.jungle" -d fenix7xpro -o "dist/$output.prg" -y "$KEY" -O 2
             monkeyc -f "build/$app/monkey.jungle" -d fenix7xpronowifi -o "dist/${output}_nowifi.prg" -y "$KEY" -O 2
