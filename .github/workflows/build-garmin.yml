@@ -1,12 +1,12 @@
 # Isolated signing run; does not change the main or test branch.
-name: "Solar Rings 3.27.26 + Alerty Meteo 1.3.4"
+name: "Solar Rings 3.27.27 + Alerty Meteo 1.3.5"
 on:
   workflow_dispatch:
   push:
-    branches: [build-wind-32726-134]
+    branches: [build-weather-settings-32727-135]
     paths:
       - '.github/workflows/build-garmin.yml'
-      - 'WindRules_v32726_134.patch'
+      - 'ForecastSettings_v32727_135.patch'
 permissions:
   contents: read
 jobs:
@@ -27,6 +27,8 @@ jobs:
           (cd build && patch --batch -p1 < ../OpenWeather_v32725_133.patch)
           echo '1605d93a37f09a237226359f331aab8210c3c296417a977655296c1e39237d40  WindRules_v32726_134.patch' | sha256sum -c
           (cd build && patch --batch -p1 < ../WindRules_v32726_134.patch)
+          echo '27cc85fd697df27de02b9c59397aa8e9e51c76ca7571be848933b248ef8bb543  ForecastSettings_v32727_135.patch' | sha256sum -c
+          (cd build && patch --batch -p1 < ../ForecastSettings_v32727_135.patch)
           (cd build/solar && python3 -m unittest discover -s tests_provider -p 'test_*.py' -v)
           test -s build/solar/source/SolarRingsIcon.mc
           (cd build/alerts && python3 -m unittest discover -s tests -p 'test_*.py' -v && node tests/test_icon.cjs && node tests/test_details.cjs && node tests/test_openweather.cjs)
@@ -52,7 +54,7 @@ jobs:
           trap 'rm -f "$KEY"' EXIT
           printf '%s' "$GARMIN_RELEASE_KEY" | base64 -d > "$KEY"
           mkdir -p dist
-          for spec in "alerts AlertyMeteo_v134" "solar SolarRings7X_v32726"; do
+          for spec in "alerts AlertyMeteo_v135" "solar SolarRings7X_v32727"; do
             read -r app output <<< "$spec"
             monkeyc -f "build/$app/monkey.jungle" -d fenix7xpro -o "dist/$output.prg" -y "$KEY" -O 2
             monkeyc -f "build/$app/monkey.jungle" -d fenix7xpronowifi -o "dist/${output}_nowifi.prg" -y "$KEY" -O 2
@@ -62,7 +64,7 @@ jobs:
           sha256sum dist/*.prg dist/*.iq > dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: WindRules_32726_134_READY
+          name: ForecastSettings_32727_135_READY
           path: |
             dist/*.prg
             dist/*.iq
