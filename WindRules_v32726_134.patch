@@ -1,0 +1,484 @@
+--- a/solar/manifest.xml
++++ b/solar/manifest.xml
+@@ -6,7 +6,7 @@
+         entry="SolarRings7XApp"
+         name="@Strings.AppName"
+         launcherIcon="@Drawables.LauncherIcon"
+-        version="3.27.25"
++        version="3.27.26"
+         minSdkVersion="5.0.0">
+         <iq:products>
+             <iq:product id="fenix7xpro"/>
+--- a/solar/source/SolarRingsForecast.mc
++++ b/solar/source/SolarRingsForecast.mc
+@@ -55,7 +55,7 @@
+         else if (group == 11 || group == 13) { flags = 2; }
+         else if (group == 12) { flags = 4; }
+         else if (group == 9) { flags = 8; }
+-        else if (group == 8) { flags = 16; }
++        else if (group == 8) { flags = 0; }
+         else if (group == 5) { flags = 32; }
+         else if (group == 4) { flags = 64; }
+         else if (group == 3) {
+@@ -69,13 +69,12 @@
+             var wet=(flags & PRECIP_BITS)!=0;
+             if (wet && ((known && chance<mode) || (!known && mode==70))) { flags=0; }
+             if (mode==70) {
+-                if (group==8 && code!=Weather.CONDITION_SQUALL) { flags=0; }
+                 if (group==7 && code!=Weather.CONDITION_FOG) { flags=0; }
+                 if (group==10 || code==Weather.CONDITION_CHANCE_OF_THUNDERSTORMS) { flags=0; }
+             }
+         }
+         if (!risk) { flags=flags & ~15; }
+-        if (wind!=null && wind>=(mode==70 ? 13.9 : 10.8)) { flags=flags | 16; }
++        if (WindRule.garmin(code,wind)!=0) { flags=flags | 16; }
+         return flags;
+     }
+ 
+--- /dev/null
++++ b/solar/source/WindRule.mc
+@@ -0,0 +1,22 @@
++using Toybox.Weather as Weather;
++
++module WindRule {
++    const SPEED_THRESHOLD=39.0/3.6;
++    const GUST_THRESHOLD=50.0/3.6;
++    const SPEED=1;
++    const GUST=2;
++    const SEVERE_CODE=4;
++
++    function reasons(wind,gust,severe) {
++        var flags=severe?SEVERE_CODE:0;
++        if(wind!=null && wind>=SPEED_THRESHOLD) { flags=flags|SPEED; }
++        if(gust!=null && gust>=GUST_THRESHOLD) { flags=flags|GUST; }
++        return flags;
++    }
++
++    function garmin(code,wind) {
++        // Garmin hourly data does not supply gusts. Ordinary WINDY alone
++        // does not activate the numeric threshold; SQUALL remains special.
++        return reasons(wind,null,code==Weather.CONDITION_SQUALL);
++    }
++}
+--- a/solar/tests_provider/test_forecast32710.py
++++ b/solar/tests_provider/test_forecast32710.py
+@@ -4,6 +4,7 @@
+ F=(R/'source/SolarRingsForecast.mc').read_text()
+ M=(R/'source/SolarRings7X.mc').read_text()
+ C=(R/'source/SolarWeatherCodes.mc').read_text()
++W=(R/'source/WindRule.mc').read_text().split('module WindRule {',1)[1].rsplit('}',1)[0]
+ 
+ class Forecast(unittest.TestCase):
+     @classmethod
+@@ -32,7 +33,7 @@
+  return {events,visible,calls,kinds: _chosenKinds.slice(),colors:_chosenColors.slice()};
+ }
+ function run(arr,now,compare=false) {reset();calls=0;data=arr;return draw(now,compare);}
+-'''+js+'''
++'''+'const WindRule=(()=>{'+W+'return {garmin};})();\n'+js+'''
+ const ans={};
+ ans.map=Object.keys(Weather).filter(k=>Weather[k]!=null && k.startsWith('CONDITION_')).map(k=>[k.slice(10),flagsFor(Weather[k],null,null,0,true)]);
+ ans.strict=[
+@@ -45,9 +46,10 @@
+  flagsFor(Weather.CONDITION_HAIL,null,null,70,false),
+  flagsFor(Weather.CONDITION_MIST,null,null,70,true),
+  flagsFor(Weather.CONDITION_FOG,null,null,70,true),
+- flagsFor(Weather.CONDITION_WINDY,13.8,null,70,true),
++ flagsFor(Weather.CONDITION_WINDY,39/3.6-.002,null,70,true),
+  flagsFor(Weather.CONDITION_WINDY,13.9,null,70,true),
+  flagsFor(Weather.CONDITION_FREEZING_RAIN,null,0,70,true)];
++ans.windModes=[0,40,70].map(m=>[flagsFor(Weather.CONDITION_WINDY,null,null,m,true), flagsFor(Weather.CONDITION_CLEAR,39/3.6,null,m,true),flagsFor(Weather.CONDITION_SQUALL,null,null,m,true)]);
+ ans.steps=[
+  run([sample(9600,'SNOW'),sample(6000,'HAIL'),sample(2400,'HEAVY_RAIN',15,-3),sample(2400,'THUNDERSTORMS')],0),
+  draw(59),draw(300),draw(2401),draw(6001),draw(9601)];
+@@ -94,6 +96,7 @@
+ 
+     def test_variant_mapping_and_independent_wind_temp(self):
+         self.assertEqual(self.a['strict'],[0,128,0,64,0,1,0,0,256,0,16,2])
++        self.assertEqual(self.a['windModes'],[[0,16,16]]*3)
+         flags=dict(self.a['map'])
+         for name in ('RAIN','DRIZZLE','HEAVY_RAIN','LIGHT_RAIN','SHOWERS','HEAVY_SHOWERS','CLOUDY_CHANCE_OF_RAIN'):
+             self.assertEqual(flags[name],128)
+--- a/solar/tests_provider/test_v32690_layout.py
++++ b/solar/tests_provider/test_v32690_layout.py
+@@ -14,7 +14,7 @@
+     def test_identity(self):
+         x=ET.fromstring(MANIFEST).find('{http://www.garmin.com/xml/connectiq}application')
+         self.assertEqual(x.attrib['id'],'D1F8E1A4B7FC45BD91E8F0A0959041BF')
+-        self.assertEqual(x.attrib['version'],'3.27.25')
++        self.assertEqual(x.attrib['version'],'3.27.26')
+         self.assertEqual(x.attrib['type'],'watchface')
+ 
+     def test_devices(self):
+@@ -23,7 +23,7 @@
+ 
+     def test_source_bundle(self):
+         self.assertEqual({x.name for x in (BASE/'source').glob('*.mc')},
+-                         {'Config.mc','FieldData.mc','SolarRings7X.mc', 'SolarRingsCompassShortcut.mc', 'SolarWeatherCodes.mc', 'SolarDaylight.mc', 'SolarRingsImgw.mc', 'SolarRingsIcon.mc','SolarRingsForecast.mc'})
++                         {'Config.mc','FieldData.mc','SolarRings7X.mc', 'SolarRingsCompassShortcut.mc', 'SolarWeatherCodes.mc', 'SolarDaylight.mc', 'SolarRingsImgw.mc', 'SolarRingsIcon.mc','SolarRingsForecast.mc','WindRule.mc'})
+ 
+     def test_no_photon_or_lunar_code(self):
+         for obsolete in ['MoonCalendar.mc','WeatherCity.mc','SolarRingsGarminService.mc']:
+--- a/solar/tests_provider/test_v32694_shared_stress_threshold.py
++++ b/solar/tests_provider/test_v32694_shared_stress_threshold.py
+@@ -55,7 +55,7 @@
+ 
+     def test_manifest_still_watch_face_and_same_id(self):
+         m=(ROOT/'manifest.xml').read_text()
+-        self.assertIn('version="3.27.25"',m)
++        self.assertIn('version="3.27.26"',m)
+         self.assertIn('D1F8E1A4B7FC45BD91E8F0A0959041BF',m)
+         self.assertIn('type="watchface"',m)
+         ET.parse(ROOT/'manifest.xml')
+--- a/alerts/README_PL.md
++++ b/alerts/README_PL.md
+@@ -1,4 +1,4 @@
+-# Alerty Meteo IMGW 1.3.3
++# Alerty Meteo IMGW 1.3.4
+ 
+ 1. Wgraj tę aktualizację Alertów Meteo i otwórz ją raz po instalacji, żeby zarejestrować odświeżanie w tle.
+ 2. Przytrzymaj MENU, aby zobaczyć **Ulubione powiaty**. Można dodać do sześciu powiatów z całej Polski. Dotychczas zapisane wybory pozostają; jeśli nie ma zapisanej listy, domyślne są Kraków i powiat krakowski. Ulubione nie korzystają z lokalizacji. Aplikacja nie uruchamia GPS.
+@@ -34,4 +34,4 @@
+ 
+ Alerty wysyłają HTTPS przez połączenie Garmina bezpośrednio do OpenWeather; nie ma osobnego serwera. Dostawca otrzymuje współrzędne ostatniej obserwacji Garmin Weather, nie ma ciągłego uruchamiania GPS. Co najmniej 15 minut przerwy między próbami, maksymalnie 96 prób na pełną dobę z jednego zegarka, zwykle mniej dzięki pauzie w trybie snu. System może opóźniać uruchomienia. Zmiana źródła unieważnia wyłącznie poprzednią prognozę; oficjalne IMGW i Garmin Weather bez zmian. Błąd pobrania nie usuwa ostatniej ważnej prognozy z tego samego źródła, ale dla OpenWeather znika ona najpóźniej godzinę po pobraniu. Widoczny wiek to czas od pobrania, nie od uruchomienia modelu.
+ 
+-Przy domyślnym filtrze: co najmniej 70% i 0,2 mm/h; domyślna kropka oznacza 40–69% oraz większą intensywność (deszcz od 2 mm/h, śnieg od 1 mm/h wody). Brak prawdopodobieństwa nie jest traktowany jako 100%. Śnieg w OpenWeather to **mm/h ekwiwalentu wodnego**, nie centymetry pokrywy; w ICON-EU ustawienie i szczegóły pozostają w cm. W trybie wysokiej pewności ikona wiatru od 50 km/h lub porywów 65 km/h; w pozostałych trybach od 39/50 km/h. Przy włączonych sygnałach ryzyka kody burzy i marznącego opadu omijają filtr szansy, a szkwał/trąba dają istniejącą ikonę silnego wiatru. Nie przypisujemy gradu na podstawie kodu burzy. [Kody warunków OpenWeather](https://openweathermap.org/weather-conditions).
++Przy domyślnym filtrze: co najmniej 70% i 0,2 mm/h; domyślna kropka oznacza 40–69% oraz większą intensywność (deszcz od 2 mm/h, śnieg od 1 mm/h wody). Brak prawdopodobieństwa nie jest traktowany jako 100%. Śnieg w OpenWeather to **mm/h ekwiwalentu wodnego**, nie centymetry pokrywy; w ICON-EU ustawienie i szczegóły pozostają w cm. Wiatr w OpenWeather i Garminie ma wspólny próg 39 km/h niezależny od filtra opadu; OpenWeather dodatkowo pokazuje porywy od 50 km/h. Garmin nie podaje porywów w publicznej prognozie godzinowej. Sam kod „wietrznie” już nie wystarcza; kod szkwału pozostaje wyjątkiem. W szczegółach widać liczby oraz powód wyświetlenia. ICON-EU bez zmian. Przy włączonych sygnałach ryzyka kody burzy i marznącego opadu omijają filtr szansy, a szkwał/trąba dają istniejącą ikonę silnego wiatru. Nie przypisujemy gradu na podstawie kodu burzy. [Kody warunków OpenWeather](https://openweathermap.org/weather-conditions).
+--- a/alerts/manifest.xml
++++ b/alerts/manifest.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="UTF-8"?>
+ <iq:manifest xmlns:iq="http://www.garmin.com/xml/connectiq" version="3">
+-  <iq:application id="25FF4104A5F7475780B7E767B391F23D" type="watch-app" entry="ImgwApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.3.3" minSdkVersion="5.0.0">
++  <iq:application id="25FF4104A5F7475780B7E767B391F23D" type="watch-app" entry="ImgwApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.3.4" minSdkVersion="5.0.0">
+     <iq:products><iq:product id="fenix7xpro"/><iq:product id="fenix7xpronowifi"/></iq:products>
+     <iq:permissions><iq:uses-permission id="Communications"/><iq:uses-permission id="Background"/><iq:uses-permission id="ComplicationPublisher"/><iq:uses-permission id="Positioning"/></iq:permissions>
+     <iq:languages><iq:language>pol</iq:language><iq:language>eng</iq:language></iq:languages>
+--- a/alerts/source/ForecastDetails.mc
++++ b/alerts/source/ForecastDetails.mc
+@@ -119,7 +119,7 @@
+     function measures(packet,meta,now,masks) {
+         var rows=[null,null,null];
+         if(!(packet instanceof Lang.String) || !(meta instanceof Lang.String) ||
+-            packet.length()!=31 || meta.length()!=60 || !meta.substring(0,12).equals(packet.substring(7,19))) { return rows; }
++            packet.length()!=31 || (meta.length()!=60 && meta.length()!=100) || !meta.substring(0,12).equals(packet.substring(7,19))) { return rows; }
+         var end=packetEnd(packet,digit(packet,7,6));
+         if(end==null) { return rows; }
+         for(var i=0;i<8;i++) {
+@@ -128,6 +128,10 @@
+             var j=((d-1)/3600).toNumber(), k=12+i*6;
+             if(masks[j]==NODATA) { continue; }
+             rows[j]=[digit(meta,k,2),digit(meta,k+2,2),digit(meta,k+4,2)];
++            if(meta.length()==100 && packet.substring(0,1).equals("O")) {
++                var w=60+i*5;
++                rows[j].add(digit(meta,w,1)); rows[j].add(digit(meta,w+1,2)); rows[j].add(digit(meta,w+3,2));
++            }
+         }
+         return rows;
+     }
+@@ -151,13 +155,13 @@
+         else if(g==11 || g==13) { value=32; }
+         else if(g==12) { value=64; }
+         else if(g==9) { value=256; }
+-        else if(g==8) { value=4; }
++        else if(g==8) { value=0; }
+         else if(g==5) { value=128; }
+         else if(g==4) { value=2; }
+         else if(g==3) { value=code==Weather.CONDITION_UNKNOWN_PRECIPITATION ? 1024 : 1; }
+         else if(g==7) { value=16; }
+         else if(g==10) { value=512; }
+-        if(wind!=null && wind>=10.8) { value=value|4; }
++        if(WindRule.garmin(code,wind)!=0) { value=value|4; }
+         if(g<0 && value==0) { return NODATA; }
+         return value;
+     }
+@@ -177,6 +181,25 @@
+         }
+         return rows;
+     }
++    function garminWind(forecasts,now) {
++        var rows=[null,null,null];
++        if(forecasts==null) { return rows; }
++        for(var i=0;i<forecasts.size();i++) {
++            var f=forecasts[i];
++            if(f==null || f.forecastTime==null) { continue; }
++            var d=f.forecastTime.value()-now;
++            if(d<0 || d>10800) { continue; }
++            var j=d==0?0:((d-1)/3600).toNumber();
++            var speed=f.windSpeed, reason=WindRule.garmin(f.condition,speed);
++            var prior=rows[j];
++            if(prior==null) { rows[j]=[reason,speed]; }
++            else {
++                prior[0]=prior[0]|reason;
++                if(speed!=null && (prior[1]==null || speed>prior[1])) { prior[1]=speed; }
++            }
++        }
++        return rows;
++    }
+     function titles(mask) {
+         if(mask==NODATA) { return ["Brak danych"]; }
+         if(mask==0) { return ["Brak zjawisk"]; }
+@@ -190,11 +213,11 @@
+ 
+ class ForecastDetails extends Ui.View {
+     const PAGE_SIZE=4;
+-    var _garmin, _icon, _source, _hour, _page, _metrics, _chances, _ow, _owStatus, _fetched;
++    var _garmin, _icon, _source, _hour, _page, _metrics, _chances, _ow, _owStatus, _fetched, _windG;
+     function initialize() {
+         View.initialize();
+         _garmin=[-1,-1,-1]; _icon=[-1,-1,-1];
+-        _metrics=[null,null,null]; _chances=[null,null,null];
++        _metrics=[null,null,null]; _chances=[null,null,null]; _windG=[null,null,null];
+         _source=0; _hour=0; _page=0; _ow=false; _owStatus=0; _fetched=null;
+     }
+     function onShow() {
+@@ -218,6 +241,7 @@
+             var data=Weather.getHourlyForecast();
+             _garmin=ForecastRead.garmin(data,now);
+             _chances=ForecastRead.garminChances(data,now);
++            _windG=ForecastRead.garminWind(data,now);
+         } catch(e) { }
+     }
+     function amount(v) {
+@@ -232,6 +256,12 @@
+         if(_owStatus==3) { return ["Błąd połączenia", "z OpenWeather"]; }
+         if(_owStatus==4) { return ["Niepełna prognoza", "z OpenWeather"]; }
+         return ["Brak danych"];
++    }
++    function windLines(rows, reasons) {
++        if(reasons==null || reasons==0) { return; }
++        if((reasons&WindRule.SPEED)!=0) { rows.add("Powód: wiatr ≥39 km/h"); }
++        if((reasons&WindRule.GUST)!=0) { rows.add("Powód: porywy ≥50 km/h"); }
++        if((reasons&WindRule.SEVERE_CODE)!=0) { rows.add("Powód: szkwał / zjawisko"); }
+     }
+     function values() {
+         var mask=_source==0?_icon[_hour]:_garmin[_hour];
+@@ -242,12 +272,22 @@
+             else if((mask&6144)!=0) { rows.add("Kropka: niższa szansa"); }
+             var m=_metrics[_hour];
+             if(m!=null) {
++                if(_ow && m.size()==6) {
++                    rows.add(m[4]!=null && m[4]<3843?"Wiatr: "+(m[4]/10.0).format("%.1f")+" km/h":"Wiatr: brak danych");
++                    rows.add(m[5]!=null && m[5]<3843?"Porywy: "+(m[5]/10.0).format("%.1f")+" km/h":"Porywy: brak danych");
++                    windLines(rows,m[3]);
++                }
+                 rows.add(m[0]!=null && m[0]<=100?"Szansa opadu: "+m[0].toString()+"%":"Szansa opadu: brak");
+                 if(m[1]!=null && m[1]<=1000) { rows.add("Deszcz: "+amount(m[1])+(_ow?" mm/h":" mm")); }
+                 if(m[2]!=null && m[2]<=1000) { rows.add("Śnieg: "+amount(m[2])+(_ow?" mm/h wody":" cm")); }
+             }
+             if(_ow && _owStatus!=null && _owStatus>0) { rows.add("Ostatnia próba: błąd"); }
+         } else {
++            var wind=_windG[_hour];
++            if(wind!=null) {
++                rows.add(wind[1]==null?"Wiatr: brak danych":"Wiatr: "+(wind[1]*3.6).format("%.1f")+" km/h");
++                windLines(rows,wind[0]);
++            }
+             var p=_chances[_hour];
+             rows.add(p==null?"Szansa opadu: brak":"Szansa opadu: "+p.toString()+"%");
+         }
+@@ -280,7 +320,7 @@
+         var col=_hour==0 ? 0xFFAAAA : (_hour==1 ? 0xAAFFFF : 0xAAFFAA);
+         line(dc,35,_source==0 ? (_ow?"OpenWeather":"ICON-EU") : "Garmin Weather",Gfx.FONT_SMALL,Gfx.COLOR_WHITE);
+         line(dc,65,_hour.toString()+"–"+(_hour+1).toString()+" h",Gfx.FONT_SMALL,col);
+-        var label=_source==0?"Po filtrze":"Przed filtrem tarczy";
++        var label=_source==0?"Po filtrze":"Opad przed filtrem tarczy";
+         if(_source==0 && _fetched!=null) {
+             var mins=((Time.now().value()-_fetched)/60).toNumber();
+             if(mins>=0) { label+=" · "+mins.toString()+" min"; }
+--- a/alerts/source/OpenWeatherFeed.mc
++++ b/alerts/source/OpenWeatherFeed.mc
+@@ -107,8 +107,9 @@
+         var w=row["wind_speed"], g=row["wind_gust"];
+         // Both metric wind fields are m/s. Divide the advertised km/h level,
+         // rather than multiplying the payload and rounding before comparison.
+-        var extra=(((codes&128)!=0 && risk) || (IconFeed.valid(w,150) && w>=(mode==70?50.0:39.0)/3.6) ||
+-                  (IconFeed.valid(g,150) && g>=(mode==70?65.0:50.0)/3.6))?16:0;
++        w=IconFeed.valid(w,150)?w:null; g=IconFeed.valid(g,150)?g:null;
++        var windReasons=WindRule.reasons(w,g,(codes&128)!=0 && risk);
++        var extra=windReasons!=0?16:0;
+         var base=0;
+         if((codes&8)!=0 && risk) { base=7; }
+         else if((codes&4)!=0 && risk) { base=r?5:9; }
+@@ -119,7 +120,12 @@
+         var allowsRain=base==2 || base==4 || base==5 || base==11 || base==13;
+         var allowsSnow=base==3 || base==4 || base==12 || base==13;
+         return [base>0?base+extra:0,hint&((allowsRain?1:0)|(allowsSnow?2:0)),
+-            prob==null?MISSING:(prob+0.00001).toNumber(),IconFeed.tenths(rain),IconFeed.tenths(snow)];
++            prob==null?MISSING:(prob+0.00001).toNumber(),IconFeed.tenths(rain),IconFeed.tenths(snow),windReasons,windValue(w),windValue(g)];
++    }
++    function windValue(ms) {
++        if(ms==null) { return MISSING; }
++        var tenths=(ms*36.0+0.5).toNumber();
++        return tenths>=MISSING?MISSING-1:tenths;
+     }
+     function encode(response,job,now) {
+         if(!(response instanceof Lang.Dictionary) || job==null) { return null; }
+@@ -127,7 +133,7 @@
+         if(!(ts instanceof Lang.Array) || ts.size()==0 || ts.size()>TIMELINE_LIMIT) { return null; }
+         var first=(now/3600).toNumber()*3600+3600;
+         var slots=["0","0","0","0","0","0","0","0"], hints=[0,0,0,0,0,0,0,0], packed=0;
+-        var metric=["","","","","","","",""], used=[false,false,false,false,false,false,false,false];
++        var metric=["","","","","","","",""], winds=["","","","","","","",""], used=[false,false,false,false,false,false,false,false];
+         var mode=IconFeed.confidence(), risk=IconFeed.riskIcons(), cfg=IconFeed.possibleConfig(mode);
+         for(var i=0;i<ts.size();i++) {
+             var row=ts[i];
+@@ -135,11 +141,12 @@
+             var end=row["dt"];
+             if(!IconFeed.integer(end) || end<first || end>=first+28800 || end%3600!=0) { continue; }
+             var j=((end-first)/3600).toNumber();
+-            if(used[j]) { slots[j]="0"; metric[j]=""; hints[j]=0; continue; }
++            if(used[j]) { slots[j]="0"; metric[j]=""; winds[j]=""; hints[j]=0; continue; }
+             used[j]=true;
+             var c=classify(row,mode,risk,cfg);
+             slots[j]=ImgwBadge.base62(c[0],1); hints[j]=c[1];
+             metric[j]=ImgwBadge.base62(c[2],2)+ImgwBadge.base62(c[3],2)+ImgwBadge.base62(c[4],2);
++            winds[j]=ImgwBadge.base62(c[5],1)+ImgwBadge.base62(c[6],2)+ImgwBadge.base62(c[7],2);
+         }
+         var count=0;
+         for(var j=0;j<3;j++) { if(!slots[j].equals("0")) { count++; } }
+@@ -151,11 +158,14 @@
+         for(var j=0;j<slots.size();j++) {
+             out+=slots[j]; m+=metric[j].length()==6?metric[j]:"zzzzzz";
+         }
++        for(var j=0;j<winds.size();j++) { m+=winds[j].length()==5?winds[j]:"0zzzz"; }
+         return [out,m,count];
+     }
+     function cachedCount(job,now) {
+         var old=App.Storage.getValue(IconFeed.DETAILS);
+         var site="O"+ImgwBadge.base62(job[0]+9000,3)+ImgwBadge.base62(job[1]+18000,3);
++        var oldMeta=App.Storage.getValue(IconFeed.METRICS);
++        if(!(oldMeta instanceof Lang.String) || oldMeta.length()!=100) { return 0; }
+         if(!(old instanceof Lang.String) || old.length()!=31 || !old.substring(0,7).equals(site)) { return 0; }
+         var previous=0;
+         for(var i=7;i<13;i++) {
+--- /dev/null
++++ b/alerts/source/WindRule.mc
+@@ -0,0 +1,23 @@
++using Toybox.Weather as Weather;
++
++(:background)
++module WindRule {
++    const SPEED_THRESHOLD=39.0/3.6;
++    const GUST_THRESHOLD=50.0/3.6;
++    const SPEED=1;
++    const GUST=2;
++    const SEVERE_CODE=4;
++
++    function reasons(wind,gust,severe) {
++        var flags=severe?SEVERE_CODE:0;
++        if(wind!=null && wind>=SPEED_THRESHOLD) { flags=flags|SPEED; }
++        if(gust!=null && gust>=GUST_THRESHOLD) { flags=flags|GUST; }
++        return flags;
++    }
++
++    function garmin(code,wind) {
++        // Garmin hourly data does not supply gusts. Ordinary WINDY alone
++        // does not activate the numeric threshold; SQUALL remains special.
++        return reasons(wind,null,code==Weather.CONDITION_SQUALL);
++    }
++}
+--- a/alerts/tests/test_details.cjs
++++ b/alerts/tests/test_details.cjs
+@@ -1,7 +1,7 @@
+ const assert=require("node:assert/strict"), fs=require("node:fs"), path=require("node:path");
+ const f=fs.readFileSync(path.join(__dirname,"../source/ForecastDetails.mc"),"utf8").split("class ForecastDetails")[0]
+     .replace(/^using .*;$/gm,"").replace("module ForecastRead {","")
+-    .replace(/}\s*$/,"return {icon,garmin,garminFlags,titles};")
++    .replace(/}\s*$/,"return {icon,garmin,garminFlags,garminWind,titles};")
+     .replace(/\.length\(\)/g,".length").replace(/text\.add\(/g,"text.push(");
+ String.prototype.equals=function(s){return String(this)===s;};
+ String.prototype.find=function(s){const p=this.indexOf(s);return p<0?null:p;};
+@@ -10,7 +10,10 @@
+ const Lang={String:{[Symbol.hasInstance]:s=>typeof s==="string"}};
+ const Weather=new Proxy({}, {get:(_,p)=>p});
+ const alpha="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+-const D=new Function("Lang","Weather","ImgwBadge",f)(Lang,Weather,{ALPHABET:alpha});
++const WindRule=new Function("Weather",fs.readFileSync(path.join(__dirname,"../source/WindRule.mc"),"utf8")
++    .replace(/^using .*;$/gm,"").replace("(:background)","").replace("module WindRule {","")
++    .replace(/}\s*$/,"return {garmin};"))(Weather);
++const D=new Function("Lang","Weather","ImgwBadge","WindRule",f)(Lang,Weather,{ALPHABET:alpha},WindRule);
+ const base62=(n,w)=>Array.from({length:w},(_,i)=>alpha[Math.floor(n/62**(w-1-i))%62]).join("");
+ const first=1800000000, now=first-1800, fetch=first-2100, place=[5008,-1993];
+ const packet="I"+base62(place[0]+9000,3)+base62(place[1]+18000,3)+base62(fetch,6)+base62(first,6)+"0000"+"U0101012";
+@@ -25,5 +28,8 @@
+ const slots=D.garmin([hour(0,"HAIL",0),hour(3600,"THUNDERSTORMS",10.9),
+  hour(1800,"FREEZING_RAIN",0),hour(7200,"CLEAR",0),hour(10800,"UNKNOWN",0)],now);
+ assert.deepEqual(slots,[108,0,-1]);
++const observations=[hour(1800,"WINDY",9),hour(5400,"SQUALL",null),hour(9000,"CLEAR",39/3.6)];
++assert.deepEqual(D.garmin(observations,now),[0,4,4]);
++assert.deepEqual(D.garminWind(observations,now),[[0,9],[4,null],[1,39/3.6]]);
+ assert.equal(D.titles(2047).length,11);
+ console.log("Full forecast details: source list, grouped hours, overflow, freshness, and no data/dry.");
+--- a/alerts/tests/test_openweather.cjs
++++ b/alerts/tests/test_openweather.cjs
+@@ -1,6 +1,7 @@
+ const assert=require("node:assert/strict"), fs=require("node:fs"), path=require("node:path");
+ String.prototype.equals=function(s){return String(this)===s;};
+ String.prototype.find=function(s){const p=this.indexOf(s);return p<0?null:p;};
++Array.prototype.add=Array.prototype.push;
+ Array.prototype.size=function(){return this.length;};
+ Number.prototype.toNumber=function(){return Math.trunc(this);};
+ Number.prototype.format=function(s){return this.toFixed(Number(s.match(/\d+/)[0]));};
+@@ -32,11 +33,12 @@
+ const IconFeed=load("../source/IconFeed.mc","IconFeed",
+     "DETAILS,METRICS,SUCCESS,numeric,valid,integer,confidence,riskIcons,possibleConfig,possible,location,iconPaused,intervalGate,tenths",
+     {Lang,App,Com,Ciq,Time,Weather,Monitor,ImgwBadge});
++const WindRule=load("../source/WindRule.mc","WindRule","reasons,garmin",{Weather});
+ const O=load("../source/OpenWeatherFeed.mc","OpenWeatherFeed",
+     "fetch,key,syncSource,settingsChanged,encode,classify,save,cachedCount,masked",
+-    {Lang,App,Com,Ciq,Time,IconFeed,ImgwBadge});
++    {Lang,App,Com,Ciq,Time,IconFeed,ImgwBadge,WindRule});
+ const Details=load("../source/ForecastDetails.mc","ForecastRead","icon,measures",
+-    {Lang,Weather,ImgwBadge});
++    {Lang,Weather,ImgwBadge,WindRule});
+ const facePath=process.argv[2]||"../../solar/source/SolarRingsIcon.mc";
+ const Face=fs.existsSync(path.resolve(__dirname,facePath))?
+     load(facePath,"SolarRingsIcon","decode",{Lang,Gfx:{},Ciq:{}}):null;
+@@ -45,15 +47,15 @@
+ const met=(id,other={},mode=70,risk=true,cfg=[40,20,10])=>O.classify(tell(id,other),mode,risk,cfg);
+ assert.equal(met(500,{rain:{"1h":.2}})[0],2);
+ assert.equal(met(500,{rain:{"1h":.19}})[0],1);
+-assert.deepEqual(met(501,{pop:.4,rain:{"1h":2}}),[2,1,40,20,3843]);
++assert.deepEqual(met(501,{pop:.4,rain:{"1h":2}}),[2,1,40,20,3843,0,0,3843]);
+ assert.equal(met(501,{pop:.399,rain:{"1h":5}})[0],1);
+ assert.equal(met(501,{pop:null,rain:{"1h":5}})[0],1);
+ assert.equal(met(501,{pop:1.1,rain:{"1h":5}})[2],3843);
+ assert.equal(met(501,{pop:.69,rain:{"1h":2}},70,true,null)[0],1);
+ assert.equal(met(300,{pop:.4,rain:{"1h":.1}},40)[0],2);
+ assert.equal(met(521,{pop:null},0)[0],2);
+-assert.deepEqual(met(600,{pop:.4,snow:{"1h":1}}),[3,2,40,3843,10]);
+-assert.deepEqual(met(615,{rain:{"1h":.2},snow:{"1h":.3}}),[4,0,70,2,3]);
++assert.deepEqual(met(600,{pop:.4,snow:{"1h":1}}),[3,2,40,3843,10,0,0,3843]);
++assert.deepEqual(met(615,{rain:{"1h":.2},snow:{"1h":.3}}),[4,0,70,2,3,0,0,3843]);
+ for(const id of [611,612,613,615,616]) assert.equal(met(id,{},0)[0],4);
+ for(const id of [200,201,202,210,211,212,221,230,231,232]) {
+     assert.equal(met(id,{pop:null})[0],9);
+@@ -69,7 +71,13 @@
+     assert.equal(met(id)[0],17);
+     assert.equal(met(id,{},70,false)[0],1);
+ }
+-assert.equal(met(800,{wind_speed:50/3.6-.002})[0],1);
++for(const mode of [0,40,70]) {
++    assert.equal(met(800,{wind_speed:39/3.6-.002,wind_gust:50/3.6-.002},mode)[0],1);
++    assert.deepEqual(met(800,{wind_speed:39/3.6},mode).slice(5),[1,390,3843]);
++    assert.deepEqual(met(800,{wind_gust:50/3.6},mode).slice(5),[2,0,500]);
++    assert.equal(met(771,{wind_speed:null},mode).at(5),4);
++    assert.equal(met(600,{snow:{"1h":1},wind_gust:50/3.6},mode)[0],19);
++}
+ assert.equal(met(800,{wind_speed:50/3.6})[0],17);
+ assert.equal(met(800,{wind_gust:65/3.6})[0],17);
+ assert.equal(met(800,{wind_gust:50/3.6},40)[0],17);
+@@ -86,10 +94,11 @@
+ assert.equal(wire[0].slice(19,23),"0000");
+ assert.equal(from62(wire[0].slice(7,13)),now);
+ assert.equal(from62(wire[0].slice(13,19)),9); // rain hint bit in 0–1 h, snow in 1–2 h
+-assert.equal(wire[1].length,60);
++assert.equal(wire[1].length,100);
+ assert.deepEqual(Details.icon(wire[0],now,place),[1|2048,2|4096,4]);
+ assert.deepEqual(Details.measures(wire[0],wire[1],now,Details.icon(wire[0],now,place)),
+-    [[55,20,3843],[45,3843,10],[70,3843,3843]]);
++    [[55,20,3843,0,0,3843],[45,3843,10,0,0,3843],[70,3843,3843,1,500,3843]]);
++assert.deepEqual(Details.measures(wire[0],wire[1].slice(0,60),now,Details.icon(wire[0],now,place))[2],[70,3843,3843]);
+ if(Face) {
+     const read=Face.decode(wire[0],now);
+     assert.deepEqual(read.slice(0,4),[14008,19993,now,first]);
