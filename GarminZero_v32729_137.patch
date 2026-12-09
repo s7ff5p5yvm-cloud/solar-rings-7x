@@ -1,0 +1,145 @@
+--- a/solar/manifest.xml
++++ b/solar/manifest.xml
+@@ -6,7 +6,7 @@
+         entry="SolarRings7XApp"
+         name="@Strings.AppName"
+         launcherIcon="@Drawables.LauncherIcon"
+-        version="3.27.28"
++        version="3.27.29"
+         minSdkVersion="5.0.0">
+         <iq:products>
+             <iq:product id="fenix7xpro"/>
+--- a/alerts/manifest.xml
++++ b/alerts/manifest.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="UTF-8"?>
+ <iq:manifest xmlns:iq="http://www.garmin.com/xml/connectiq" version="3">
+-  <iq:application id="25FF4104A5F7475780B7E767B391F23D" type="watch-app" entry="ImgwApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.3.6" minSdkVersion="5.0.0">
++  <iq:application id="25FF4104A5F7475780B7E767B391F23D" type="watch-app" entry="ImgwApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.3.7" minSdkVersion="5.0.0">
+     <iq:products><iq:product id="fenix7xpro"/><iq:product id="fenix7xpronowifi"/></iq:products>
+     <iq:permissions><iq:uses-permission id="Communications"/><iq:uses-permission id="Background"/><iq:uses-permission id="ComplicationPublisher"/><iq:uses-permission id="Positioning"/></iq:permissions>
+     <iq:languages><iq:language>pol</iq:language><iq:language>eng</iq:language></iq:languages>
+--- a/solar/source/SolarRingsForecast.mc
++++ b/solar/source/SolarRingsForecast.mc
+@@ -25,6 +25,7 @@
+     const POLL = 300;
+     const DISPLAY_BITS = 2047;
+     const PRECIP_BITS = 1248; // ordinary rain, snow, mix, unknown precipitation
++    const TYPED_PRECIP_BITS = 224; // rain, snow, mix (not unspecified)
+     const MARK_SHIFT = 11;
+     var _next = 0;
+     var _lastNow = 0;
+@@ -66,7 +67,8 @@
+         // existing current-weather display and its independent threshold icon.
+         var rain=SolarForecastPrefs.rain(mode), snow=SolarForecastPrefs.snow(mode);
+         var wet=flags&PRECIP_BITS, level=wet==64?snow:wet==128?rain:(rain>snow?rain:snow);
+-        if(wet!=0 && (knownChance(chance)?chance<level:!SolarForecastPrefs.missing())) { flags=0; }
++        var zeroConflict=chance==0 && (wet&TYPED_PRECIP_BITS)!=0;
++        if(wet!=0 && !zeroConflict && (knownChance(chance)?chance<level:!SolarForecastPrefs.missing())) { flags=0; }
+         if (!risk) { flags=flags & ~15; }
+         if (WindRule.garmin(code,wind,SolarForecastPrefs.wind())!=0) { flags=flags | 16; }
+         var allowed=SolarForecastPrefs.mask();
+@@ -84,14 +86,15 @@
+     }
+ 
+     function withMissingChanceMark(flags,chance) {
+-        return knownChance(chance) ? flags : (flags|((flags&PRECIP_BITS)<<MARK_SHIFT));
++        var marks=!knownChance(chance)?flags&PRECIP_BITS:chance==0?flags&TYPED_PRECIP_BITS:0;
++        return flags|(marks<<MARK_SHIFT);
+     }
+ 
+     function mergeFlags(a,b) {
+         var visible=(a|b)&DISPLAY_BITS;
+         var marksA=a>>MARK_SHIFT, marksB=b>>MARK_SHIFT;
+         // If either valid source record supplied a percentage for the same
+-        // visible phenomenon and hour, do not mark it as missing.
++        // visible phenomenon and hour without a conflict, do not mark it.
+         var knownA=(a&DISPLAY_BITS)&~marksA, knownB=(b&DISPLAY_BITS)&~marksB;
+         var missing=(marksA|marksB)&~(knownA|knownB);
+         return visible|(missing<<MARK_SHIFT);
+--- a/alerts/source/ForecastDetails.mc
++++ b/alerts/source/ForecastDetails.mc
+@@ -187,6 +187,7 @@
+             var idx=d==0 ? 0 : ((d-1)/3600).toNumber();
+             var value=garminFlags(f.condition,f.windSpeed,prefs);
+             if(value==NODATA) { continue; }
++            if(f.precipitationChance==0 && (value&131)!=0) { value=value|2048; } // Typed wet code and zero in the same record.
+             if(rows[idx]==NODATA) { rows[idx]=value; }
+             else { rows[idx]=rows[idx]|value; }
+         }
+@@ -295,6 +296,7 @@
+             }
+             if(_ow && _owStatus!=null && _owStatus>0) { rows.add("Ostatnia próba: błąd"); }
+         } else {
++            if((mask&2048)!=0) { rows.add("Kod opadu mimo 0%"); }
+             var wind=_windG[_hour];
+             if(wind!=null) {
+                 rows.add(wind[1]==null?"Wiatr: brak danych":"Wiatr: "+(wind[1]*3.6).format("%.1f")+" km/h");
+--- a/solar/tests_provider/test_forecast32710.py
++++ b/solar/tests_provider/test_forecast32710.py
+@@ -92,6 +92,14 @@
+ ans.noChanceSolo=run([noChance],0,false);
+ ans.at40=run([at40],0,true);
+ ans.atZero=run([sample(1800,'SNOW',null,null,0)],0,true);
++ans.mixAtZero=run([sample(1800,'WINTRY_MIX',null,null,0)],0,true);
++ans.clearAtZero=run([sample(1800,'CLEAR',null,null,0)],0,true);
++ans.unspecifiedAtZero=run([sample(1800,'UNKNOWN_PRECIPITATION',null,null,0)],0,true);
++ans.belowThreshold=run([sample(1800,'SNOW',null,null,39)],0,true);
++ans.zeroThenConfirmed=run([sample(1800,'SNOW',null,null,0),at40],0,true);
++visibility=1019;
++ans.hiddenMix=run([sample(1800,'WINTRY_MIX',null,null,0)],0,true);
++visibility=1023;
+ ans.knownDup=run([noChance,at40],0,true);
+ ans.knownDupReversed=run([at40,noChance],0,true);
+ ans.stormUnmarked=run([sample(1800,'HAIL',null,null,null)],0,true);
+@@ -128,7 +136,13 @@
+         for key in ('at40','knownDup','knownDupReversed','stormUnmarked'):
+             self.assertTrue(r[key]['visible'])
+             self.assertNotIn(['rect',212,146,2,2],r[key]['events'])
+-        self.assertFalse(r['atZero']['visible'])
++        for key in ['atZero','mixAtZero']:
++            self.assertTrue(r[key]['visible'])
++            self.assertIn(['rect',212,146,2,2],r[key]['events'])
++        for key in ['clearAtZero','unspecifiedAtZero','belowThreshold','hiddenMix']:
++            self.assertFalse(r[key]['visible'])
++        self.assertTrue(r['zeroThenConfirmed']['visible'])
++        self.assertNotIn(['rect',212,146,2,2],r['zeroThenConfirmed']['events'])
+         self.assertTrue(r['strictMissing']['visible'])
+         self.assertFalse(r['disabledMissing']['visible'])
+         self.assertEqual(r['independent'],[128,0])
+--- a/alerts/tests/test_details.cjs
++++ b/alerts/tests/test_details.cjs
+@@ -34,4 +34,11 @@
+ assert.deepEqual(D.garminWind(observations,now,prefs),[[0,9],[4,null],[1,39/3.6]]);
+ assert.deepEqual(D.garmin(observations,now,[45,50,895,0,0]),[0,0,0]);
+ assert.equal(D.titles(2047).length,11);
++const withChance=(delta,code,precipitationChance)=>({...hour(delta,code,0),precipitationChance});
++const zeroMix=withChance(1800,"WINTRY_MIX",0);
++assert.deepEqual(D.garmin([zeroMix,withChance(5400,"SNOW",null),withChance(9000,"RAIN",39)],now,prefs),[2176,2,1]);
++assert.deepEqual(D.titles(2176),["Opad mieszany"]);
++assert.deepEqual(D.garmin([withChance(1800,"CLEAR",0),withChance(1800,"SNOW",null)],now,prefs),[2,-1,-1]);
++assert.deepEqual(D.garmin([withChance(1800,"UNKNOWN_PRECIPITATION",0)],now,prefs),[1024,-1,-1]);
++assert.deepEqual(D.garmin([zeroMix],now,[39,50,1019,0,0]),[0,-1,-1]);
+ console.log("Full forecast details: source list, grouped hours, overflow, freshness, and no data/dry.");
+--- a/solar/tests_provider/test_v32690_layout.py
++++ b/solar/tests_provider/test_v32690_layout.py
+@@ -14,7 +14,7 @@
+     def test_identity(self):
+         x=ET.fromstring(MANIFEST).find('{http://www.garmin.com/xml/connectiq}application')
+         self.assertEqual(x.attrib['id'],'D1F8E1A4B7FC45BD91E8F0A0959041BF')
+-        self.assertEqual(x.attrib['version'],'3.27.28')
++        self.assertEqual(x.attrib['version'],'3.27.29')
+         self.assertEqual(x.attrib['type'],'watchface')
+ 
+     def test_devices(self):
+--- a/solar/tests_provider/test_v32694_shared_stress_threshold.py
++++ b/solar/tests_provider/test_v32694_shared_stress_threshold.py
+@@ -55,7 +55,7 @@
+ 
+     def test_manifest_still_watch_face_and_same_id(self):
+         m=(ROOT/'manifest.xml').read_text()
+-        self.assertIn('version="3.27.28"',m)
++        self.assertIn('version="3.27.29"',m)
+         self.assertIn('D1F8E1A4B7FC45BD91E8F0A0959041BF',m)
+         self.assertIn('type="watchface"',m)
+         ET.parse(ROOT/'manifest.xml')
