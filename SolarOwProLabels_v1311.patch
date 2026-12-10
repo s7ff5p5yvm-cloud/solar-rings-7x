@@ -1,0 +1,20 @@
+--- a/alerts/resources/strings.xml
++++ b/alerts/resources/strings.xml
+@@ -105,7 +105,7 @@
+   <string id="wfGarminSnowChanceV13690">90%</string>
+   <string id="wfGarminMissingV136Title">Garmin: opad bez podanej szansy</string>
+   <string id="wfOWRainChanceV136Title">OW: minimalna szansa deszczu</string>
+-  <string id="wfOWRainChanceV136Legacy">Z dotychczasowego filtra</string>
++  <string id="wfOWRainChanceV136Legacy">Automatycznie (70%)</string>
+   <string id="wfOWRainChanceV1360">Bez progu procentowego</string>
+   <string id="wfOWRainChanceV13620">20%</string>
+   <string id="wfOWRainChanceV13630">30%</string>
+@@ -116,7 +116,7 @@
+   <string id="wfOWRainChanceV13680">80%</string>
+   <string id="wfOWRainChanceV13690">90%</string>
+   <string id="wfOWSnowChanceV136Title">OW: minimalna szansa śniegu</string>
+-  <string id="wfOWSnowChanceV136Legacy">Z dotychczasowego filtra</string>
++  <string id="wfOWSnowChanceV136Legacy">Automatycznie (70%)</string>
+   <string id="wfOWSnowChanceV1360">Bez progu procentowego</string>
+   <string id="wfOWSnowChanceV13620">20%</string>
+   <string id="wfOWSnowChanceV13630">30%</string>
