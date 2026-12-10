@@ -1,9 +1,9 @@
 # Isolated signing run; does not change the main or test branch.
-name: Solar Rings 3.27.37 and Alerty Meteo 1.3.13
+name: Solar Rings 3.27.38 forecast grid
 on:
   workflow_dispatch:
   push:
-    branches: [build-ow-unspecified-32737]
+    branches: [build-forecast-grid-32738]
     paths:
       - '.github/workflows/build-garmin.yml'
       - 'SolarForecastUnderline_v32731.patch'
@@ -15,6 +15,7 @@ on:
       - 'SolarOwProLabels_v1311.patch'
       - 'OpenWeatherRainConfidence_v1312.patch'
       - 'OpenWeatherUnknown_v32737_1313.patch'
+      - 'SolarForecastGrid_v32738.patch'
 permissions:
   contents: read
 jobs:
@@ -63,6 +64,8 @@ jobs:
           (cd build && patch --batch -p1 < ../OpenWeatherRainConfidence_v1312.patch)
           echo '17ef4c8a87fa936e92aac415cf056e11404f4fb2355cff044cbc39713fedc3a9  OpenWeatherUnknown_v32737_1313.patch' | sha256sum -c
           (cd build && patch --batch -p1 < ../OpenWeatherUnknown_v32737_1313.patch)
+          echo 'e5bd6845ad8d94dc2a9d2a7e18cd41b325fc65c9b40b103ca13f3cc3b653fd52  SolarForecastGrid_v32738.patch' | sha256sum -c
+          (cd build && patch --batch -p1 < ../SolarForecastGrid_v32738.patch)
           (cd build/solar && python3 -m unittest discover -s tests_provider -p 'test_*.py' -v)
           test -s build/solar/source/SolarRingsIcon.mc
           (cd build/alerts && python3 -m unittest discover -s tests -p 'test_*.py' -v && node tests/test_icon.cjs && node tests/test_details.cjs && node tests/test_openweather.cjs)
@@ -76,7 +79,7 @@ jobs:
         with:
           sdk-version: '9.3.0'
           install-devices: 'true'
-      - name: Sign Alerty Meteo with the existing Garmin release key
+      - name: Sign Solar Rings with the existing Garmin release key
         env:
           GARMIN_RELEASE_KEY: ${{ secrets.CONNECTIQ_DEVELOPER_KEY_BASE64 }}
         shell: bash
@@ -88,7 +91,7 @@ jobs:
           trap 'rm -f "$KEY"' EXIT
           printf '%s' "$GARMIN_RELEASE_KEY" | base64 -d > "$KEY"
           mkdir -p dist
-          for spec in "solar SolarRings7X_v32737" "alerts AlertyMeteo_v1313"; do
+          for spec in "solar SolarRings7X_v32738"; do
             read -r app output <<< "$spec"
             typecheck=()
             if [ "$app" = "alerts" ]; then typecheck=(-l 0); fi
@@ -100,7 +103,7 @@ jobs:
           sha256sum dist/*.prg dist/*.iq > dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: SolarOwUnknown_32737_1313_READY
+          name: SolarForecastGrid_32738_READY
           path: |
             dist/*.prg
             dist/*.iq
