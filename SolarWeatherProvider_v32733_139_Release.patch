@@ -1,0 +1,761 @@
+--- a/solar/manifest.xml
++++ b/solar/manifest.xml
+@@ -6,7 +6,7 @@
+         entry="SolarRings7XApp"
+         name="@Strings.AppName"
+         launcherIcon="@Drawables.LauncherIcon"
+-        version="3.27.32"
++        version="3.27.33"
+         minSdkVersion="5.0.0">
+         <iq:products>
+             <iq:product id="fenix7xpro"/>
+--- a/solar/resources/settings/properties.xml
++++ b/solar/resources/settings/properties.xml
+@@ -1,5 +1,6 @@
+ <?xml version='1.0' encoding='utf-8'?>
+ <properties>
++  <property id="solarWeatherProviderV32733" type="number">0</property>
+   <property id="gwConfidenceV32722" type="number">70</property>
+   <property id="gwRiskV32722" type="boolean">true</property>
+   <property id="slotTop1V3" type="number">14</property>
+--- a/solar/resources/settings/settings.xml
++++ b/solar/resources/settings/settings.xml
+@@ -1,5 +1,11 @@
+ <?xml version='1.0' encoding='utf-8'?>
+ <settings>
++  <setting propertyKey="@Properties.solarWeatherProviderV32733" title="@Strings.solarWeatherProviderTitle">
++    <settingConfig type="list">
++      <listEntry value="0">@Strings.solarWeatherGarmin</listEntry>
++      <listEntry value="1">@Strings.solarWeatherOpenWeather</listEntry>
++    </settingConfig>
++  </setting>
+   <setting propertyKey="@Properties.gwConfidenceV32722" title="@Strings.wxFilterTitle">
+     <settingConfig type="list">
+       <listEntry value="70">@Strings.wxFilterHigh</listEntry>
+--- /dev/null
++++ b/solar/resources/weather_provider_strings.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<strings>
++  <string id="solarWeatherProviderTitle">Dostawca pogody</string>
++  <string id="solarWeatherGarmin">Garmin Weather</string>
++  <string id="solarWeatherOpenWeather">OpenWeather (Alerty Meteo)</string>
++</strings>
+--- /dev/null
++++ b/solar/source/SolarOwCurrent.mc
+@@ -0,0 +1,102 @@
++using Toybox.Complications as Ciq;
++using Toybox.Graphics as Gfx;
++using Toybox.Lang as Lang;
++using Toybox.Time as Time;
++using Toybox.Weather as Weather;
++
++// Private companion packet; no API key or networking on the watch face.
++class SolarOwObservation {
++    var observationTime, observationLocationPosition, temperature, feelsLikeTemperature;
++    var condition, relativeHumidity, windSpeed, uvIndex, cloudCover;
++    var highTemperature=null, lowTemperature=null, precipitationChance=null;
++    function initialize(data) {
++        observationTime=new Time.Moment(data[2]);
++        temperature=SolarOwCurrent.scaled(data[3],1000);
++        feelsLikeTemperature=SolarOwCurrent.scaled(data[4],1000);
++        condition=SolarOwCurrent.weatherCode(data[5]);
++        relativeHumidity=data[6]==3843?null:data[6];
++        windSpeed=SolarOwCurrent.scaled(data[7],0);
++        uvIndex=SolarOwCurrent.scaled(data[8],0);
++        cloudCover=data[9]==3843?null:data[9];
++    }
++}
++module SolarOwCurrent {
++    const TTL=3600;
++    var _id=null, _next=0, _saved=null, _observation=null;
++    function reset() { _id=null; _next=0; _saved=null; _observation=null; }
++    function scaled(v,offset) { return v==3843?null:(v-offset)/10.0; }
++    function decode(text,now) {
++        if(!(text instanceof Lang.String) || text.length()!=27 || !text.substring(0,1).equals("C")) { return null; }
++        var a=[SolarRingsIcon.base62(text,1,3),SolarRingsIcon.base62(text,4,3),SolarRingsIcon.base62(text,7,6),
++            SolarRingsIcon.base62(text,13,2),SolarRingsIcon.base62(text,15,2),SolarRingsIcon.base62(text,17,2),
++            SolarRingsIcon.base62(text,19,2),SolarRingsIcon.base62(text,21,2),SolarRingsIcon.base62(text,23,2),
++            SolarRingsIcon.base62(text,25,2)];
++        for(var j=0;j<a.size();j++) { if(a[j]==null) { return null; } }
++        if(a[0]>18000 || a[1]>36000 || a[2]<=0 || a[2]>now || now-a[2]>=TTL ||
++           a[3]<100 || a[3]>1800 || (a[4]!=3843 && (a[4]<100 || a[4]>1800)) ||
++           (a[5]!=3843 && (a[5]<200 || a[5]>804)) ||
++           (a[6]>100 && a[6]!=3843) || (a[7]>1500 && a[7]!=3843) ||
++           (a[8]>400 && a[8]!=3843) || (a[9]>100 && a[9]!=3843)) { return null; }
++        return a;
++    }
++    function poll(now) {
++        _next=now+60; _saved=null; _observation=null;
++        if(_id==null) {
++            var it=Ciq.getComplications();
++            if(it==null) { return; }
++            var item=it.next();
++            while(item!=null) {
++                if(item.longLabel!=null && item.longLabel.equals("Solar Rings ICON Weather")) { _id=item.complicationId; break; }
++                item=it.next();
++            }
++        }
++        if(_id==null) { return; }
++        var value=Ciq.getComplication(_id);
++        if(value==null) { _id=null; return; }
++        _saved=decode(value.unit,now);
++        if(_saved!=null) { _observation=new SolarOwObservation(_saved); }
++    }
++    function hasLocation(now,garmin) {
++        if(garmin==null || garmin.observationLocationPosition==null || garmin.observationTime==null) { return false; }
++        var age=now-garmin.observationTime.value();
++        return age>= -300 && age<=10800;
++    }
++    function at(now,garmin) {
++        if(!hasLocation(now,garmin)) { return null; }
++        if(now>=_next || _next-now>60) { poll(now); }
++        if(_saved==null || now<_saved[2] || now-_saved[2]>=TTL) { return null; }
++        var p=garmin.observationLocationPosition.toDegrees();
++        if((p[0]*100).toNumber()+9000!=_saved[0] || (p[1]*100).toNumber()+18000!=_saved[1]) { return null; }
++        _observation.observationLocationPosition=garmin.observationLocationPosition;
++        return _observation;
++    }
++    function drawAge(dc,now,observation) {
++        dc.setColor(0xAAFFFF,Gfx.COLOR_TRANSPARENT);
++        SolarRingsIcon.drawAgeTag(dc,SolarRingsIcon.OW_O,17,132,4);
++        SolarRingsIcon.drawAgeTag(dc,SolarRingsIcon.OW_W,23,132,5);
++        var age=observation==null?null:((now-observation.observationTime.value())/60).toNumber();
++        SolarRingsForecast.drawReadableAge(dc,SolarRingsIcon.compactAge(age),0xFFFFFF,34,130);
++    }
++    function weatherCode(id) {
++        if(id>=200 && id<300) { return Weather.CONDITION_THUNDERSTORMS; }
++        if(id>=300 && id<400) { return Weather.CONDITION_DRIZZLE; }
++        if(id==500 || id==520) { return Weather.CONDITION_LIGHT_RAIN; }
++        if(id==511) { return Weather.CONDITION_FREEZING_RAIN; }
++        if(id>=502 && id<=504 || id==522) { return Weather.CONDITION_HEAVY_RAIN; }
++        if(id>=500 && id<600) { return Weather.CONDITION_RAIN; }
++        if(id==600 || id==620) { return Weather.CONDITION_LIGHT_SNOW; }
++        if(id==602 || id==622) { return Weather.CONDITION_HEAVY_SNOW; }
++        if(id==611 || id==612 || id==613 || id==615 || id==616) { return Weather.CONDITION_WINTRY_MIX; }
++        if(id>=600 && id<700) { return Weather.CONDITION_SNOW; }
++        if(id==701 || id==741) { return Weather.CONDITION_FOG; }
++        if(id==721) { return Weather.CONDITION_HAZE; }
++        if(id==711) { return Weather.CONDITION_SMOKE; }
++        if(id==731 || id==751 || id==761 || id==762) { return Weather.CONDITION_DUST; }
++        if(id==771) { return Weather.CONDITION_SQUALL; }
++        if(id==781) { return Weather.CONDITION_TORNADO; }
++        if(id==800) { return Weather.CONDITION_CLEAR; }
++        if(id==801 || id==802) { return Weather.CONDITION_PARTLY_CLOUDY; }
++        if(id==803 || id==804) { return Weather.CONDITION_CLOUDY; }
++        return null;
++    }
++}
+--- a/solar/source/SolarRings7X.mc
++++ b/solar/source/SolarRings7X.mc
+@@ -96,6 +96,8 @@
+         // This executes on a regular frame, NEVER in onSettingsChanged().
+         srResetSettingsCache();
+         SolarRingsForecast.reset();
++        SolarOwCurrent.reset();
++        SolarRingsIcon.reset();
+         _cachedWeatherAt = 0;
+         // Font face is not part of the slot-fit key: invalidate on settings change.
+         _fontCache = {};
+@@ -114,6 +116,7 @@
+     function resetPerformanceCaches() {
+         SolarRingsForecast.reset();
+         SolarRingsIcon.reset();
++        SolarOwCurrent.reset();
+         _sizedFitCache = {};
+         _sizedFitCacheSize = 0;
+         _clockFitCache = null;
+@@ -143,7 +146,7 @@
+     function frameField(id, monitor, weather) {
+         var entry = _frameFieldResults[id];
+         if (entry != null && entry[0] == _frameEpoch) { return entry[1]; }
+-        var result = readField(id, monitor, weather);
++        var result = readField(id, monitor, (id==14 || id==15 || id==35) ? _cachedWeather : weather);
+         if (entry == null) {
+             _frameFieldResults[id] = [_frameEpoch, result];
+         } else {
+@@ -1638,6 +1641,11 @@
+         if (!combined) {
+             var lowerLabel = id == 16 ? conditionText(weather) : d[0];
+             var lowerColor = id == 16 ? Gfx.COLOR_WHITE : Gfx.COLOR_LT_GRAY;
++            if (id==16 && weather==null && srSetting("solarWeatherProviderV32733",0)==1 &&
++                !SolarOwCurrent.hasLocation(Time.now().value(),_cachedWeather)) {
++                lowerLabel="BRAK LOK.";
++                lowerColor=Gfx.COLOR_LT_GRAY;
++            }
+             if (lowerLabel.equals("BRAK DANYCH")) {
+                 lowerColor = Gfx.COLOR_LT_GRAY;
+             }
+@@ -2266,18 +2274,24 @@
+         // ActivityMonitor and live Activity.currentHeartRate stay uncached.
+         var monitor = Monitor.getInfo();
+         var w = getCachedConditions();
+-        outerProgressRing(dc, monitor, w, clock);
++        var nowEpoch = calendarNow.value();
++        var useOw=srSetting("solarWeatherProviderV32733",0)==1;
++        var shownWeather=w;
++        if(useOw) {
++            shownWeather=null;
++            try { shownWeather=SolarOwCurrent.at(nowEpoch,w); } catch(e) { }
++        }
++        outerProgressRing(dc, monitor, shownWeather, clock);
+         var showDaylight = srSetting("daylightCountdownV32698", true) == true;
+         var topWidth = showDaylight ? 52 : 100;
+         var topFont = showDaylight ? daylightTopFont(dc) : null;
+-        topSlot(dc, 86, srSetting("slotTop1V3", 14), "sizeTopLeftV37", monitor, w, topWidth, topFont);
+-        topSlot(dc, 194, srSetting("slotTop3V3", 15), "sizeTopRightV37", monitor, w, topWidth, topFont);
++        topSlot(dc, 86, srSetting("slotTop1V3", 14), "sizeTopLeftV37", monitor, shownWeather, topWidth, topFont);
++        topSlot(dc, 194, srSetting("slotTop3V3", 15), "sizeTopRightV37", monitor, shownWeather, topWidth, topFont);
+         if (showDaylight) { drawDaylight(dc, calendarNow.value(), minuteKey, w, topFont); }
+         else { topDividers(dc); }
+         rule(dc, 61);
+ 
+         var alertLevel = 0;
+-        var nowEpoch = calendarNow.value();
+         try { alertLevel = SolarRingsImgw.levelAt(nowEpoch); } catch (e) { }
+         drawClock(dc, clock, alertLevel > 0);
+         // Draw after the clock's opaque bitmap so neither covers the other.
+@@ -2293,43 +2307,32 @@
+             _dateTextCache = [dayMonthKey, dayMonthText];
+         }
+         drawDate(dc, _srDays[date.day_of_week - 1], dayMonthText);
+-        var compare=false;
+         if (srSetting("forecastStripV32710", true)) {
+-            try { compare=SolarRingsIcon.render(dc,nowEpoch,w); } catch (e) { }
+             try {
+-                var forecastShown=SolarRingsForecast.render(dc,nowEpoch,compare);
+-                if(compare && !forecastShown && SolarRingsForecast._knownNow) {
+-                    SolarRingsIcon.drawDash(dc,SolarRingsForecast.COMPARE_GARMIN_Y);
+-                }
++                if(useOw) { SolarRingsIcon.renderSelectedOw(dc,nowEpoch,w); }
++                else { SolarRingsForecast.render(dc,nowEpoch,false); }
+             } catch (e) { }
+         }
+-        drawWeatherAge(dc, w, compare, nowEpoch);
+-        if(compare) {
+-            // End the separator before the right strip so the second row has
+-            // y=147..159, leaving four dark rows before the capsule pen.
+-            dc.setColor(0x57677B,Gfx.COLOR_TRANSPARENT);
+-            dc.setPenWidth(1);
+-            dc.drawLine(28,160,207,160);
+-        } else {
+-            rule(dc, 160);
+-        }
++        if(useOw) { SolarOwCurrent.drawAge(dc,nowEpoch,shownWeather); }
++        else { drawWeatherAge(dc,w,false,nowEpoch); }
++        rule(dc,160);
+ 
+         capsule(dc, 32, 64, srSetting("slotRing1V3", 1),
+-                srSetting("colorRing1V3", 0), "sizeRingLeftV37", monitor, w, false);
++                srSetting("colorRing1V3", 0), "sizeRingLeftV37", monitor, shownWeather, false);
+         capsule(dc, 99, 83, srSetting("slotRing2V3", 2),
+-                srSetting("colorRing2V3", 2), "sizeRingMidV37", monitor, w, true);
++                srSetting("colorRing2V3", 2), "sizeRingMidV37", monitor, shownWeather, true);
+         capsule(dc, 185, 64, srSetting("slotRing3V3", 3),
+-                srSetting("colorRing3V3", 6), "sizeRingRightV37", monitor, w, false);
++                srSetting("colorRing3V3", 6), "sizeRingRightV37", monitor, shownWeather, false);
+         rule(dc, 215);
+ 
+         // Weather API failures must not interrupt the time and other fields.
+-        try { drawWeather(dc, monitor, w); } catch (e) { }
++        try { drawWeather(dc, monitor, shownWeather); } catch (e) { }
+         // Only a pictogram of the current Garmin observation; no forecast
+         // fetch, warnings, thresholds, rotations or extra timer.
+-        try { drawCurrentWeatherIcon(dc, w); } catch (e) { }
++        try { drawCurrentWeatherIcon(dc, shownWeather); } catch (e) { }
+         weatherDivider(dc);
+         rule(dc, 250);
+-        drawBattery(dc, monitor, w);
++        drawBattery(dc, monitor, shownWeather);
+         drawPhoneBluetooth(dc);
+ 
+         // No stale System.Stats can survive a successfully completed render.
+--- a/solar/source/SolarRingsForecast.mc
++++ b/solar/source/SolarRingsForecast.mc
+@@ -180,6 +180,15 @@
+         }
+     }
+ 
++    function drawSingleForecast(dc, rows, x, y, color, marked) {
++        dc.setColor(color,Gfx.COLOR_TRANSPARENT);
++        drawGlyph(dc,rows,x,y,18,18);
++        if(marked) {
++            dc.setColor(0xFFFFFF,Gfx.COLOR_TRANSPARENT);
++            dc.fillRectangle(x+4,y+20,10,2);
++        }
++    }
++
+     function drawGlyph(dc, rows, x, y, width, height) {
+         var firstBit = 1 << (width-1);
+         // Nearest-neighbor resampling only for a compact 18-pixel forecast glyph.
+@@ -247,14 +256,14 @@
+         }
+         if (count==0) { return false; }
+         var visible = count>3 ? 3 : count;
+-        var x = compare ? COMPARE_X : 212 + (3-visible)*10;
++        var x = COMPARE_X;
+         var lastColor = -1, top=compare?COMPARE_GARMIN_Y:129;
+         for (var i=0; i<visible; i++) {
+             var color = _chosenColors[i], rows=MASKS[_chosenKinds[i]];
+             if(compare) {
+                 drawCompareForecast(dc,rows,x,top,COMPARE_GARMIN_H,color,_chosenMarks[i]);
+             } else if(_chosenMarks[i]) {
+-                drawUncertainForecast(dc,rows,x,top,color);
++                drawSingleForecast(dc,rows,x,top,color,true);
+                 lastColor=-1; // The underline leaves white selected.
+             } else {
+                 if(color!=lastColor) {
+@@ -263,7 +272,7 @@
+                 }
+                 drawGlyph(dc,rows,x,top,18,18);
+             }
+-            x+=compare?COMPARE_STEP:20;
++            x+=COMPARE_STEP;
+         }
+         if(compare && count>3) { drawMore(dc,COMPARE_GARMIN_Y); }
+         return true;
+--- a/solar/source/SolarRingsIcon.mc
++++ b/solar/source/SolarRingsIcon.mc
+@@ -90,11 +90,18 @@
+         _packet=decode(item.value,now);
+     }
+ 
+-    function render(dc,now,w) {
++    function render(dc,now,w) { return renderMode(dc,now,w,false); }
++    function renderSelectedOw(dc,now,w) { return renderMode(dc,now,w,true); }
++    function renderMode(dc,now,w,singleOw) {
+         if(w==null || w.observationLocationPosition==null) { return false; }
+         if(now>=_next || now<_last) { poll(now); }
+         _last=now;
+         if(_packet==null || !fresh(_packet[2],now,_packet[6])) { return false; }
++        if(singleOw) {
++            if(!_packet[6] || w.observationTime==null) { return false; }
++            var age=now-w.observationTime.value();
++            if(age< -300 || age>10800) { return false; }
++        }
+         var p=w.observationLocationPosition.toDegrees();
+         if((p[0]*100).toNumber()+9000!=_packet[0] || (p[1]*100).toNumber()+18000!=_packet[1]) { return false; }
+ 
+@@ -122,25 +129,29 @@
+         if(validCount!=3) { return false; }
+         // Compare with the Garmin cache available when new ICON data arrives.
+         // This only rereads local data once, not the Garmin weather service.
+-        if(_lastCompared!=_packet[2]) {
++        if(!singleOw && _lastCompared!=_packet[2]) {
+             _lastCompared=_packet[2];
+             SolarRingsForecast.poll(now);
+         }
+-        var top=SolarRingsForecast.COMPARE_ICON_Y;
+-        if(count==0) { drawDash(dc,top); }
++        var top=singleOw?129:SolarRingsForecast.COMPARE_ICON_Y;
++        if(count==0 && !singleOw) { drawDash(dc,top); }
+         var shown=count>3?3:count;
+         for(var i=0;i<shown;i++) {
+             var x=SolarRingsForecast.COMPARE_X+i*SolarRingsForecast.COMPARE_STEP;
+             var rows=SolarRingsForecast.MASKS[_kinds[i]];
+-            SolarRingsForecast.drawCompareForecast(dc,rows,x,top,
+-                SolarRingsForecast.COMPARE_ICON_H,_colors[i],_hints[i] && _packet[6]);
+-            if(_hints[i] && !_packet[6]) {
++            if(singleOw) {
++                SolarRingsForecast.drawSingleForecast(dc,rows,x,top,_colors[i],_hints[i]);
++            } else {
++                SolarRingsForecast.drawCompareForecast(dc,rows,x,top,
++                    SolarRingsForecast.COMPARE_ICON_H,_colors[i],_hints[i] && _packet[6]);
++            }
++            if(!singleOw && _hints[i] && !_packet[6]) {
+                 // ICON-EU: its separate lower-probability marker.
+                 dc.setColor(0xFFFFFF,Gfx.COLOR_TRANSPARENT);
+                 dc.fillRectangle(x,top,2,2);
+             }
+         }
+-        if(count>3) { SolarRingsForecast.drawMore(dc,top); }
++        if(count>3 && !singleOw) { SolarRingsForecast.drawMore(dc,top); }
+         return true;
+     }
+ 
+--- a/solar/tests_provider/test_daylight_typography32699.py
++++ b/solar/tests_provider/test_daylight_typography32699.py
+@@ -36,7 +36,7 @@
+     def test_solar_values_really_share_one_font_and_baseline(self):
+         main = FACE.split('function onUpdate(dc)',1)[1]
+         self.assertIn('var topFont = showDaylight ? daylightTopFont(dc) : null;',main)
+-        self.assertEqual(main.count('w, topWidth, topFont);'),2)
++        self.assertEqual(main.count('shownWeather, topWidth, topFont);'),2)
+         self.assertIn('drawDaylight(dc, calendarNow.value(), minuteKey, w, topFont)',main)
+         self.assertIn('drawDaylightNumerals(dc, center, value, sharedFont)',FACE)
+         self.assertIn('drawDaylightNumerals(dc, 140, _daylightDrawValue, topFont)',FACE)
+--- a/solar/tests_provider/test_forecast32710.py
++++ b/solar/tests_provider/test_forecast32710.py
+@@ -137,7 +137,7 @@
+         self.assertEqual(ops[0],['color',0xff0000,-1])
+         self.assertEqual(ops[-2:],[['color',0xffffff,-1],['rect',216,158,10,2]])
+         self.assertTrue(all(147<=e[2]<=156 for e in ops[1:-2] if e[0]=='rect'))
+-        self.assertIn(['rect',236,143,10,2],r['noChanceSolo']['events'])
++        self.assertIn(['rect',216,149,10,2],r['noChanceSolo']['events'])
+         for key in ('at40','knownDup','knownDupReversed','stormUnmarked'):
+             self.assertTrue(r[key]['visible'])
+             self.assertNotIn(['rect',216,158,10,2],r[key]['events'])
+@@ -185,7 +185,7 @@
+         self.assertEqual(colors(self.a['sameHour']),[0xff0000])
+         self.assertEqual(colors(self.a['rainOnly']),[0xff0000])
+         xs=[e[1] for e in self.a['rainOnly']['events'] if e[0]=='rect']
+-        self.assertTrue(all(232<=x<=249 for x in xs))
++        self.assertTrue(all(212<=x<=229 for x in xs))
+         self.assertEqual(self.a['fullNear']['kinds'],[4,8,0])
+         self.assertEqual(colors(self.a['fullNear']),[0xff0000,0x55ff00])
+ 
+@@ -196,7 +196,7 @@
+             self.assertEqual(kind,'rect')
+             self.assertGreaterEqual(x,212);self.assertLessEqual(x+w,270)
+             self.assertGreaterEqual(y,129);self.assertLessEqual(y+h,147)
+-            hit[(x-212)//20]+=1
++            hit[(x-212)//19]+=1
+         self.assertTrue(all(hit))
+         # Guaranteed geometric lanes: past the max clock rectangle and max
+         # date width, clear of the drawn rail, above separate age readout.
+@@ -210,7 +210,7 @@
+             for x,y,w,h in group:
+                 self.assertGreaterEqual(x,23);self.assertLessEqual(x+w,63)
+                 self.assertGreaterEqual(y,130);self.assertLessEqual(y+h,140)
+-        self.assertIn('drawWeatherAge(dc, w, compare, nowEpoch)',M)
++        self.assertIn('drawWeatherAge(dc,w,false,nowEpoch)',M)
+ 
+     def test_date_starts_after_rendered_weekday_and_keeps_right_bound(self):
+         src=M[M.index('    function drawDate('):M.index('    // Connection status')]
+--- a/solar/tests_provider/test_icon_face.py
++++ b/solar/tests_provider/test_icon_face.py
+@@ -96,7 +96,7 @@
+         self.assertIn(['more',268,128],r['first']['ops'])
+         self.assertNotIn(['more',268,128],r['hailNoRain']['ops'])
+         self.assertIn('COMPARE_GARMIN_Y = 147',FORECAST)
+-        self.assertIn('dc.drawLine(28,160,207,160)',VIEW)
++        self.assertIn('rule(dc,160)',VIEW)
+         self.assertIn('var top = 165;',VIEW)
+         self.assertIn('drawReadableAge(dc,compactAge(iconAge),0xFFFFFF,34,SolarRingsForecast.COMPARE_ICON_Y)',MODULE)
+         self.assertIn('drawReadableAge(dc,compactAge(garminMinutes),0xFFFFFF,34,SolarRingsForecast.COMPARE_GARMIN_Y)',MODULE)
+--- a/solar/tests_provider/test_imgw32701.py
++++ b/solar/tests_provider/test_imgw32701.py
+@@ -28,7 +28,7 @@
+         cover=main.index('drawClock(dc, clock, alertLevel > 0);')
+         badge=main.index('SolarRingsImgw.render(dc',cover)
+         self.assertLess(cover,badge)
+-        self.assertLess(badge,main.index('drawWeatherAge(dc, w, compare, nowEpoch);',badge))
++        self.assertLess(badge,main.index('drawWeatherAge(dc,w,false,nowEpoch);',badge))
+         self.assertEqual(main.count('SolarRingsImgw.levelAt(nowEpoch)'),1)
+         self.assertTrue(all(hypot(x-140,y-140)<134 for x in (233,251) for y in (77,95)))
+     def test_badge_weather_separate_touch_regions(self):
+--- a/solar/tests_provider/test_v32689_footer.py
++++ b/solar/tests_provider/test_v32689_footer.py
+@@ -37,9 +37,9 @@
+         self.assertIn('diagnosticTemp == 3) { current = 45; feels = 50;',M)
+ 
+     def test_preserve_other_components(self):
+-        self.assertIn('outerProgressRing(dc, monitor, w, clock)',M)
++        self.assertIn('outerProgressRing(dc, monitor, shownWeather, clock)',M)
+         self.assertIn('drawIndependentSideRail',M)
+         self.assertIn('new SolarRingsCompassShortcut()',M)
+-        self.assertIn('drawBattery(dc, monitor, w);',M)
++        self.assertIn('drawBattery(dc, monitor, shownWeather);',M)
+ 
+ if __name__=='__main__':unittest.main()
+--- a/solar/tests_provider/test_v32690_layout.py
++++ b/solar/tests_provider/test_v32690_layout.py
+@@ -14,7 +14,7 @@
+     def test_identity(self):
+         x=ET.fromstring(MANIFEST).find('{http://www.garmin.com/xml/connectiq}application')
+         self.assertEqual(x.attrib['id'],'D1F8E1A4B7FC45BD91E8F0A0959041BF')
+-        self.assertEqual(x.attrib['version'],'3.27.32')
++        self.assertEqual(x.attrib['version'],'3.27.33')
+         self.assertEqual(x.attrib['type'],'watchface')
+ 
+     def test_devices(self):
+@@ -23,7 +23,7 @@
+ 
+     def test_source_bundle(self):
+         self.assertEqual({x.name for x in (BASE/'source').glob('*.mc')},
+-                         {'Config.mc','FieldData.mc','SolarRings7X.mc', 'SolarRingsCompassShortcut.mc', 'SolarWeatherCodes.mc', 'SolarDaylight.mc', 'SolarRingsImgw.mc', 'SolarRingsIcon.mc','SolarRingsForecast.mc','WindRule.mc','SolarForecastPrefs.mc'})
++                         {'Config.mc','FieldData.mc','SolarRings7X.mc', 'SolarRingsCompassShortcut.mc', 'SolarWeatherCodes.mc', 'SolarDaylight.mc', 'SolarRingsImgw.mc', 'SolarRingsIcon.mc','SolarRingsForecast.mc','WindRule.mc','SolarForecastPrefs.mc','SolarOwCurrent.mc'})
+ 
+     def test_no_photon_or_lunar_code(self):
+         for obsolete in ['MoonCalendar.mc','WeatherCity.mc','SolarRingsGarminService.mc']:
+@@ -102,7 +102,7 @@
+ 
+     def test_weather_bitmap_draw_location(self):
+         self.assertIn('dc.drawBitmap(43, 215, _weatherBitmap)',MAIN)
+-        self.assertIn('drawCurrentWeatherIcon(dc, w)',MAIN)
++        self.assertIn('drawCurrentWeatherIcon(dc, shownWeather)',MAIN)
+ 
+     def test_compass_press_hotspot(self):
+         self.assertIn('x < 36 || x > 125',SHORT)
+@@ -137,8 +137,10 @@
+         for fp in files: ET.parse(fp)
+ 
+     def test_strings_defined(self):
+-        x=ET.fromstring(STRINGS)
+-        known={e.attrib['id'] for e in x.findall('string')}
++        ids=[e.attrib['id'] for f in (BASE/'resources').glob('*.xml')
++             for e in ET.parse(f).getroot().findall('string')]
++        known=set(ids)
++        self.assertEqual(len(ids),len(known))
+         refs=set(re.findall(r'@Strings\.([a-zA-Z0-9_]+)',SETTINGS+MANIFEST))
+         self.assertFalse(refs-known,refs-known)
+ 
+--- a/solar/tests_provider/test_v32691_solar_and_pair.py
++++ b/solar/tests_provider/test_v32691_solar_and_pair.py
+@@ -59,7 +59,7 @@
+     def test_production_symbols_are_still_present(self):
+         self.assertIn('premiumWarningThermometer',MAIN)
+         self.assertIn('temperatureMarker(dc, weather, 142, 227',MAIN)
+-        self.assertIn('drawCurrentWeatherIcon(dc, w)',MAIN)
++        self.assertIn('drawCurrentWeatherIcon(dc, shownWeather)',MAIN)
+         self.assertIn('drawIndependentSideRail(dc, true',MAIN)
+         self.assertIn('drawIndependentSideRail(dc, false',MAIN)
+         self.assertIn('new SolarRingsCompassShortcut()',MAIN)
+--- a/solar/tests_provider/test_v32692_symmetric_temperature.py
++++ b/solar/tests_provider/test_v32692_symmetric_temperature.py
+@@ -34,7 +34,7 @@
+     def test_other_weather_display_and_thermometer_preserved(self):
+         self.assertIn('shownTemp = current.toFloat().format("%.0f") + "°C";', MAIN)
+         self.assertIn('temperatureMarker(dc, weather, 142, 227, diagnosticTemp);', MAIN)
+-        self.assertIn('drawCurrentWeatherIcon(dc, w)', MAIN)
++        self.assertIn('drawCurrentWeatherIcon(dc, shownWeather)', MAIN)
+ 
+     def test_dual_arcs_and_shortcut_preserved(self):
+         self.assertIn('drawUnifiedSideRail(dc, rightSide, filled, fillColor);', MAIN)
+--- a/solar/tests_provider/test_v32694_shared_stress_threshold.py
++++ b/solar/tests_provider/test_v32694_shared_stress_threshold.py
+@@ -55,7 +55,7 @@
+ 
+     def test_manifest_still_watch_face_and_same_id(self):
+         m=(ROOT/'manifest.xml').read_text()
+-        self.assertIn('version="3.27.32"',m)
++        self.assertIn('version="3.27.33"',m)
+         self.assertIn('D1F8E1A4B7FC45BD91E8F0A0959041BF',m)
+         self.assertIn('type="watchface"',m)
+         ET.parse(ROOT/'manifest.xml')
+--- a/solar/tests_provider/test_v32697_power.py
++++ b/solar/tests_provider/test_v32697_power.py
+@@ -28,7 +28,7 @@
+         self.assertIn('stats.freeMemory < 18000',M)
+     def test_live_update_path_retained(self):
+         c=M.split('function onUpdate(',1)[1]
+-        for s in ['dc.clear();','Monitor.getInfo()','_frameEpoch += 1','outerProgressRing(dc, monitor, w, clock);','drawClock(dc, clock, alertLevel > 0);','capsule(dc, 32, 64','capsule(dc, 99, 83','capsule(dc, 185, 64']:self.assertIn(s,c)
++        for s in ['dc.clear();','Monitor.getInfo()','_frameEpoch += 1','outerProgressRing(dc, monitor, shownWeather, clock);','drawClock(dc, clock, alertLevel > 0);','capsule(dc, 32, 64','capsule(dc, 99, 83','capsule(dc, 185, 64']:self.assertIn(s,c)
+         self.assertNotIn('function onPartialUpdate(',M)
+     def test_buffer_bounds(self):
+         # The rail extends at most to x25 (+2 pen pixels) and mirrored x255.
+--- a/alerts/manifest.xml
++++ b/alerts/manifest.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="UTF-8"?>
+ <iq:manifest xmlns:iq="http://www.garmin.com/xml/connectiq" version="3">
+-  <iq:application id="25FF4104A5F7475780B7E767B391F23D" type="watch-app" entry="ImgwApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.3.8" minSdkVersion="5.0.0">
++  <iq:application id="25FF4104A5F7475780B7E767B391F23D" type="watch-app" entry="ImgwApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.3.9" minSdkVersion="5.0.0">
+     <iq:products><iq:product id="fenix7xpro"/><iq:product id="fenix7xpronowifi"/></iq:products>
+     <iq:permissions><iq:uses-permission id="Communications"/><iq:uses-permission id="Background"/><iq:uses-permission id="ComplicationPublisher"/><iq:uses-permission id="Positioning"/></iq:permissions>
+     <iq:languages><iq:language>pol</iq:language><iq:language>eng</iq:language></iq:languages>
+--- a/alerts/source/ImgwFeed.mc
++++ b/alerts/source/ImgwFeed.mc
+@@ -213,7 +213,7 @@
+ 
+ (:background)
+ class ImgwService extends Sys.ServiceDelegate {
+-    var _region, _imgwOk, _iconJob, _run, _woke;
++    var _region, _imgwOk, _iconJob, _run, _woke, _owForecastOk;
+     function initialize() { ServiceDelegate.initialize(); }
+     function onTemporalEvent() {
+         _imgwOk=false;
+@@ -266,7 +266,15 @@
+     function onOpenWeatherForecast(code,data) {
+         var ok=false;
+         try { ok=OpenWeatherFeed.save(code,data,_iconJob); } catch (e) { }
++        _owForecastOk=ok;
++        data=null; // release the hourly JSON before requesting the current snapshot
++        try { if(OpenWeatherCurrent.fetch(_iconJob,method(:onOpenWeatherCurrent))) { return; } } catch (e) { }
+         Bg.exit(_imgwOk || ok);
++    }
++    function onOpenWeatherCurrent(code,data) {
++        var ok=false;
++        try { ok=OpenWeatherCurrent.save(code,data,_iconJob); } catch (e) { }
++        Bg.exit(_imgwOk || _owForecastOk || ok);
+     }
+     function onIconForecast(code,data) {
+         var ok=false;
+--- /dev/null
++++ b/alerts/source/OpenWeatherCurrent.mc
+@@ -0,0 +1,65 @@
++using Toybox.Application as App;
++using Toybox.Communications as Com;
++using Toybox.Complications as Ciq;
++using Toybox.Lang as Lang;
++using Toybox.Math as Math;
++using Toybox.Time as Time;
++
++(:background)
++module OpenWeatherCurrent {
++    const URL="https://api.openweathermap.org/data/4.0/onecall/current";
++    const MISSING=3843;
++    const CACHE="ow-current-v139";
++    function clear() { App.Storage.deleteValue(CACHE); }
++    function publish(forecast) {
++        var current=App.Storage.getValue(CACHE);
++        // Keep the 31-character forecast value backward compatible. The
++        // private string unit carries the separately timestamped observation.
++        Ciq.updateComplication(2,{:value=>forecast,:units=>current==null?"X":current});
++    }
++    function fetch(job,callback) {
++        if(job==null || !OpenWeatherFeed.selected() || IconFeed.iconPaused()) { return false; }
++        var key=OpenWeatherFeed.key();
++        if(key==null) { return false; }
++        Com.makeWebRequest(URL,{"lat"=>job[2].format("%.5f"),"lon"=>job[3].format("%.5f"),
++            "units"=>"metric","appid"=>key},{
++            :method=>Com.HTTP_REQUEST_METHOD_GET,:responseType=>Com.HTTP_RESPONSE_CONTENT_TYPE_JSON
++        },callback);
++        return true;
++    }
++    function metric(v,min,max,scale,offset) {
++        if(!IconFeed.numeric(v) || !(v>=min && v<=max)) { return MISSING; }
++        return Math.round(v*scale).toNumber()+offset;
++    }
++    function encode(response,job,now) {
++        if(job==null || !(response instanceof Lang.Dictionary)) { return null; }
++        var rows=response["data"];
++        if(!(rows instanceof Lang.Array) || rows.size()!=1 || !(rows[0] instanceof Lang.Dictionary)) { return null; }
++        var row=rows[0], stamp=row["dt"], weather=row["weather"], code=MISSING;
++        if(!IconFeed.integer(stamp) || stamp<=0 || stamp>now || now-stamp>=3600) { return null; }
++        var temp=metric(row["temp"],-90,80,10,1000);
++        if(temp==MISSING) { return null; }
++        if(weather instanceof Lang.Array && weather.size()>0 && weather[0] instanceof Lang.Dictionary) {
++            var id=weather[0]["id"];
++            if(IconFeed.integer(id) && id>=200 && id<=804) { code=id; }
++        }
++        return "C"+ImgwBadge.base62(job[0]+9000,3)+ImgwBadge.base62(job[1]+18000,3)+ImgwBadge.base62(stamp,6)+
++            ImgwBadge.base62(temp,2)+ImgwBadge.base62(metric(row["feels_like"],-90,80,10,1000),2)+
++            ImgwBadge.base62(code,2)+ImgwBadge.base62(metric(row["humidity"],0,100,1,0),2)+
++            ImgwBadge.base62(metric(row["wind_speed"],0,150,10,0),2)+ImgwBadge.base62(metric(row["uvi"],0,40,10,0),2)+
++            ImgwBadge.base62(metric(row["clouds"],0,100,1,0),2);
++    }
++    function save(code,data,job) {
++        if(code!=200 || !OpenWeatherFeed.selected() || !OpenWeatherFeed.ready() || job==null) { return false; }
++        var now=Time.now().value(), place=IconFeed.location(now);
++        if(place==null || place[0]!=job[0] || place[1]!=job[1]) { return false; }
++        var packet=encode(data,job,now);
++        if(packet==null) { return false; }
++        App.Storage.setValue(CACHE,packet);
++        var forecast=App.Storage.getValue(IconFeed.DETAILS);
++        if(!(forecast instanceof Lang.String) || forecast.length()!=31 ||
++            !forecast.substring(0,7).equals("O"+packet.substring(1,7))) { forecast="X"; }
++        publish(forecast);
++        return true;
++    }
++}
+--- a/alerts/source/OpenWeatherFeed.mc
++++ b/alerts/source/OpenWeatherFeed.mc
+@@ -26,7 +26,8 @@
+     function ready() { return key()!=null; }
+     function clearForecast() {
+         // Only forecast fields are cleared. IMGW uses separate storage and complication IDs.
+-        Ciq.updateComplication(2,{:value=>"X"});
++        Ciq.updateComplication(2,{:value=>"X",:units=>"X"});
++        OpenWeatherCurrent.clear();
+         App.Storage.deleteValue(IconFeed.DETAILS);
+         App.Storage.deleteValue(IconFeed.METRICS);
+         App.Storage.deleteValue(IconFeed.SUCCESS);
+@@ -218,7 +219,7 @@
+             // Do not replace better coverage for this location in a fresh cache.
+             if(cachedCount(job,now)>out[2]) { return false; }
+         } else { App.Storage.deleteValue(STATUS); }
+-        Ciq.updateComplication(2,{:value=>out[0]});
++        OpenWeatherCurrent.publish(out[0]);
+         App.Storage.setValue(IconFeed.DETAILS,out[0]);
+         App.Storage.setValue(IconFeed.METRICS,out[1]);
+         return true;
+--- a/alerts/tests/test_openweather.cjs
++++ b/alerts/tests/test_openweather.cjs
+@@ -13,17 +13,17 @@
+ const from62=s=>[...s].reduce((n,c)=>n*62+alpha.indexOf(c),0);
+ const first=1800000000;
+ let now=first-1800, position=[50.088734,19.93012], stamp=now-300, sleep=false;
+-let requests=[], publications=[], stored=new Map(), properties=new Map();
++let requests=[], publications=[], units=[], stored=new Map(), properties=new Map();
+ const App={Storage:{getValue:k=>stored.get(k),setValue:(k,v)=>stored.set(k,v),deleteValue:k=>stored.delete(k)},Properties:{getValue:key=>properties.get(key)}};
+ const Com={makeWebRequest:(...parts)=>requests.push(parts)};
+-const Ciq={updateComplication:(id,item)=>publications.push([id,item.value])};
++const Ciq={updateComplication:(id,item)=>{publications.push([id,item.value]); units.push(item.units);}};
+ const Time={now:()=>({value:()=>now})};
+ const Weather={getCurrentConditions:()=>({observationTime:{value:()=>stamp},
+   observationLocationPosition:position&&{toDegrees:()=>position}})};
+ const Monitor={getInfo:()=>({isSleepMode:sleep})};
+ const ImgwBadge={ALPHABET:alpha, base62};
+ function load(filename,module,exposed,bindings) {
+-    const source=fs.readFileSync(path.resolve(__dirname,filename),"utf8").split("class ForecastDetails")[0]
++    const source=fs.readFileSync(path.resolve(__dirname,filename),"utf8").split("class ForecastDetails")[0].replace(/class SolarOwObservation[\s\S]*?(?=module SolarOwCurrent)/,"")
+         .replace(/^using .*;$/gm,"").replace("(:background)","").replace("module "+module+" {","")
+         .replace(/}\s*$/,"return {"+exposed+"};")
+         .replace(/:([a-zA-Z_]\w*)\s*=>/g,"$1:").replace(/=>/g,":").replace(/\.length\(\)/g,".length")
+@@ -35,9 +35,12 @@
+     {Lang,App,Com,Ciq,Time,Weather,Monitor,ImgwBadge});
+ const WindRule=load("../source/WindRule.mc","WindRule","reasons,garmin",{Weather});
+ const ForecastPrefs=load("../source/ForecastPrefs.mc","ForecastPrefs","read,publish",{App,Ciq,Lang,ImgwBadge});
++const OpenWeatherFeed={selected:()=>properties.get("forecastProviderV133")===1, key:()=>properties.get("owApiKeyV133"), ready:()=>typeof properties.get("owApiKeyV133")==="string"};
++const OpenWeatherCurrent=load("../source/OpenWeatherCurrent.mc","OpenWeatherCurrent",
++    "fetch,encode,save,clear,publish,CACHE",{Lang,App,Ciq,Com,Math,Time,IconFeed,ImgwBadge,OpenWeatherFeed});
+ const O=load("../source/OpenWeatherFeed.mc","OpenWeatherFeed",
+     "fetch,key,syncSource,settingsChanged,encode,classify,save,cachedCount,masked",
+-    {Lang,App,Com,Ciq,Time,IconFeed,ImgwBadge,WindRule,ForecastPrefs});
++    {Lang,App,Com,Ciq,Time,IconFeed,ImgwBadge,WindRule,ForecastPrefs,OpenWeatherCurrent});
+ const Details=load("../source/ForecastDetails.mc","ForecastRead","icon,measures",
+     {Lang,Weather,ImgwBadge,WindRule});
+ const facePath=process.argv[2]||"../../solar/source/SolarRingsIcon.mc";
+@@ -226,3 +229,51 @@
+ assert.equal(O.save(200,data,job),false);
+ console.log("OW 4.0: filtering, weather codes, wind, units, packet, cache, sleep, privacy and rate limit.");
+ console.log(Face?"Cross-app round trip against Solar Rings decoder passed.":"Cross-app check skipped: pass SolarRingsIcon.mc as an absolute second argument.");
++
++// Current-weather observations use the same authenticated location as the
++// hourly forecast, but the original 31-byte payload remains unchanged.
++properties.set("forecastProviderV133",1);
++properties.set("owApiKeyV133","unitTestOnly0000000000");
++position=[50.088734,19.93012]; stamp=now-300; sleep=false;
++const currentJob=IconFeed.location(now);
++assert(currentJob);
++const current={data:[{dt:now-120,temp:-1.3,feels_like:-4.7,humidity:88,wind_speed:3.1,uvi:.4,clouds:100,weather:[{id:511}]}]};
++const CurrentFace=load("../../solar/source/SolarOwCurrent.mc","SolarOwCurrent","decode,weatherCode,scaled",{
++  Lang,Weather:new Proxy({}, {get:(_,key)=>key}),Gfx:{},Ciq:{},Time,
++  SolarRingsIcon:{base62:(s,i,w)=>from62(s.slice(i,i+w))}
++});
++assert.equal(OpenWeatherCurrent.fetch(currentJob,()=>{}),true);
++assert.equal(requests.at(-1)[0],"https://api.openweathermap.org/data/4.0/onecall/current");
++assert.equal(requests.at(-1)[1].units,"metric");
++assert.equal(requests.at(-1)[1].lat,"50.08873");
++assert(OpenWeatherCurrent.save(200,current,currentJob));
++const compact=units.at(-1), record=CurrentFace.decode(compact,now);
++assert.equal(compact.length,27);
++assert.deepEqual(record,[14008,19993,now-120,987,953,511,88,31,4,100]);
++assert.equal(CurrentFace.scaled(record[3],1000),-1.3);
++assert.equal(CurrentFace.weatherCode(record[5]),"CONDITION_FREEZING_RAIN");
++assert.equal(CurrentFace.weatherCode(741),"CONDITION_FOG");
++assert.equal(CurrentFace.weatherCode(615),"CONDITION_WINTRY_MIX");
++assert.equal(CurrentFace.weatherCode(802),"CONDITION_PARTLY_CLOUDY");
++assert.equal(CurrentFace.weatherCode(999),null);
++const originalForecast=O.encode({data:[row(0,800),row(1,800),row(2,800)]},currentJob,first-1800)[0];
++OpenWeatherCurrent.publish(originalForecast);
++assert.deepEqual(publications.at(-1),[2,originalForecast]);
++assert.equal(units.at(-1),compact);
++assert.equal(CurrentFace.decode(compact,now+3600),null);
++assert.equal(CurrentFace.decode(compact,now-121),null);
++assert.equal(CurrentFace.decode(compact.slice(0,-2),now),null);
++assert.equal(OpenWeatherCurrent.encode({data:[{dt:now-120,temp:null}]},currentJob,now),null);
++assert.equal(OpenWeatherCurrent.encode({data:[{dt:now-3600,temp:3}]},currentJob,now),null);
++assert.equal(OpenWeatherCurrent.save(429,current,currentJob),false);
++const oldLength=publications.length;
++position=[49.13,20.00];
++assert.equal(OpenWeatherCurrent.save(200,current,currentJob),false);
++sleep=true;
++assert.equal(OpenWeatherCurrent.fetch(currentJob,()=>{}),false);
++sleep=false;
++assert.equal(publications.length,oldLength);
++OpenWeatherCurrent.clear();
++OpenWeatherCurrent.publish(originalForecast);
++assert.equal(units.at(-1),"X");
++console.log("OW current snapshot and signed-complication compatibility checks passed");
