@@ -1,0 +1,175 @@
+--- a/solar/manifest.xml
++++ b/solar/manifest.xml
+@@ -6,7 +6,7 @@
+         entry="SolarRings7XApp"
+         name="@Strings.AppName"
+         launcherIcon="@Drawables.LauncherIcon"
+-        version="3.27.34"
++        version="3.27.35"
+         minSdkVersion="5.0.0">
+         <iq:products>
+             <iq:product id="fenix7xpro"/>
+--- a/solar/source/SolarRings7X.mc
++++ b/solar/source/SolarRings7X.mc
+@@ -1536,14 +1536,21 @@
+         premiumWarningThermometer(dc, x, y, color);
+     }
+ 
++    function weatherTenths(value) {
++        var formatted=value.toFloat().format("%.1f");
++        var dot=formatted.find(".");
++        if(dot==null) { return formatted; }
++        return formatted.substring(0,dot)+","+formatted.substring(dot+1,formatted.length());
++    }
++
+     // v3.26.92: two symmetric degree-only values occupy one
+     // large, readable line. The 280x280 screen is circular: rightmost pixel
+     // is <= 229, thermometer warning finishes at x=146.
+     // All candidate fonts/strings are measured BEFORE drawing. No hidden
+     // "ODCZ" label, no collision with battery/separator and no clipping.
+-    function drawPairedWeatherTemperatures(dc, current, feels) {
+-        var a = current.toString();
+-        var b = feels.toString();
++    function drawPairedWeatherTemperatures(dc, current, feels, tenths) {
++        var a = current.toFloat().format("%.0f");
++        var b = feels.toFloat().format("%.0f");
+         // Friendly first, tighter fallback for severe weather like -99/-99.
+         // Allocate variants only when the text changed; usually the same
+         // fit is reused on every high-power redraw.
+@@ -1555,7 +1562,8 @@
+         if (requested > 26) { requested = 26; }
+         if (requested < 10) { requested = 10; }
+         var fontStyle = srSetting("fontFaceV36", 0);
+-        var key = a + "|" + b;
++        var precise = tenths ? weatherTenths(current) + "°/" + weatherTenths(feels) + "°" : null;
++        var key = precise == null ? a + "|" + b : precise;
+         var fit = _footerFitCache;
+         var valid = fit != null && fit[0] == key &&
+                     fit[1] == requested && fit[2] == fontStyle &&
+@@ -1564,13 +1572,14 @@
+             fit = null;
+             // Symmetric notation, no C: -10° / -18°. The compact
+             // -99°/-99° fallback retains a degree sign for both values.
+-            var variants = [a + "° / " + b + "°",
+-                            a + "°/" + b + "°"];
++            var compact = a + "°/" + b + "°";
++            var variants = precise != null ? [precise,compact] : [a + "° / " + b + "°",compact];
+             for (var i = 0; i < variants.size() && fit == null; i++) {
+                 var value = variants[i];
++                var minSize = precise != null && i==0 ? 14 : 10;
+                 if (!_lowMemory) {
+                     // Scan from largest readable to smallest; cache the winner.
+-                    for (var px = requested; px >= 10; px--) {
++                    for (var px = requested; px >= minSize; px--) {
+                         try {
+                             var vf = vectorFontFor(px, false);
+                             if (vf == null) { break; }
+@@ -1589,7 +1598,7 @@
+                     for (var k = 0; k < nativeFonts.size(); k++) {
+                         try {
+                             var nd = dc.getTextDimensions(value, nativeFonts[k]);
+-                            if (nd[0] <= maxWidth && nd[1] <= maxHeight) {
++                            if (nd[0] <= maxWidth && nd[1] <= maxHeight && nd[1]>=minSize) {
+                                 fit = [key, requested, fontStyle, _lowMemory,
+                                        value, nativeFonts[k], nd];
+                                 break;
+@@ -1615,6 +1624,7 @@
+         var d = frameField(id, monitor, weather);
+         var isTemp = (id == 16 || id == 18 || id == 19);
+         var diagnosticTemp = srSetting("tempLayoutTestV32412", 0);
++        var tenths=srSetting("solarWeatherProviderV32733",0)==1;
+         var current = weather == null ? null : weather.temperature;
+         var feels = weather == null ? null : weather.feelsLikeTemperature;
+         if (isTemp && diagnosticTemp == 1) { current = -35; feels = -45; }
+@@ -1623,8 +1633,7 @@
+         var combined = isTemp && srSetting("showFeelsLikeV319", false) &&
+                        current != null && feels != null;
+         if (combined) {
+-            drawPairedWeatherTemperatures(dc,
+-                current.toFloat().format("%.0f"), feels.toFloat().format("%.0f"));
++            drawPairedWeatherTemperatures(dc,current,feels,tenths);
+         } else {
+             var shownTemp = d[1];
+             // Preserve slot 19: when selected alone it displays feels-like,
+@@ -1632,6 +1641,10 @@
+             if (isTemp && current != null &&
+                 (id != 19 || diagnosticTemp != 0)) {
+                 shownTemp = current.toFloat().format("%.0f") + "°C";
++            }
++            if(tenths && isTemp) {
++                var one=id==19 && diagnosticTemp==0?feels:current;
++                if(one!=null) { shownTemp=weatherTenths(one)+"°C"; }
+             }
+             drawWeatherTemperature(dc, shownTemp, 150, 232);
+         }
+--- /dev/null
++++ b/solar/tests_provider/test_ow_temperature_tenths.py
+@@ -0,0 +1,46 @@
++import json
++import subprocess
++import unittest
++from pathlib import Path
++
++SRC = (Path(__file__).resolve().parents[1] / "source/SolarRings7X.mc").read_text()
++
++
++class OpenWeatherTenths(unittest.TestCase):
++    def test_normal_extreme_and_thermometer_spacing(self):
++        src = SRC[SRC.index("    function weatherTenths"):SRC.index("    // Lower right slot")]
++        src = src.replace(".length()", ".length")
++        js = """
++Array.prototype.size=function(){return this.length};
++Number.prototype.toFloat=function(){return Number(this)};
++Number.prototype.toNumber=function(){return Math.trunc(this)};
++Number.prototype.format=function(f){return Number(this).toFixed(Number(f[2]))};
++String.prototype.find=function(s){const i=this.indexOf(s); return i<0?null:i};
++const Gfx={COLOR_WHITE:1,COLOR_TRANSPARENT:0,TEXT_JUSTIFY_CENTER:1,
++  FONT_MEDIUM:20,FONT_SMALL:17,FONT_TINY:12,FONT_XTINY:9};
++let _footerFitCache=null, _lowMemory=false, output=[];
++const fieldPixels=()=>26, srSetting=()=>0, vectorFontFor=n=>n;
++const width=(str,font)=>Math.ceil([...str].reduce((w, c)=>w+("0123456789".includes(c)?0.55:c===" "?0.25:0.31),0)*font);
++const dc={setColor(){}, getTextDimensions(s,f){return [width(s,f),f]},
++  drawText(x,y,f,s){output.push([x,y,f,s,width(s,f)])}};
++""" + src + """
++for (const [a,b,tenths,native] of [[1.8,-2.3,true,false],[-12.8,-20.4,true,false],
++     [-89.9,-88.9,true,true],[2,-2,false,false]]) {
++  _lowMemory=native; drawPairedWeatherTemperatures(dc,a,b,tenths);
++}
++console.log(JSON.stringify(output));
++"""
++        rows = json.loads(subprocess.check_output(["node", "-"], input=js, text=True))
++        self.assertEqual(len(rows), 4)
++        self.assertEqual(rows[0][3], "1,8°/-2,3°")
++        self.assertEqual(rows[1][3], "-12,8°/-20,4°")
++        self.assertEqual(rows[2][3], "-90°/-89°")
++        self.assertEqual(rows[3][3], "2° / -2°")
++        for x,y,size,label,w in rows:
++            self.assertEqual(label.count("°"), 2)
++            self.assertGreater(x-w/2, 146)  # fixed thermometer right edge
++            self.assertLessEqual(x+w/2, 229)
++            self.assertGreaterEqual(y,217)
++            self.assertLessEqual(y+size,240)
++        self.assertIn('temperatureMarker(dc, weather, 142, 227, diagnosticTemp);', SRC)
++        self.assertIn('shownTemp=weatherTenths(one)+"°C";', SRC)
+--- a/solar/tests_provider/test_v32690_layout.py
++++ b/solar/tests_provider/test_v32690_layout.py
+@@ -14,7 +14,7 @@
+     def test_identity(self):
+         x=ET.fromstring(MANIFEST).find('{http://www.garmin.com/xml/connectiq}application')
+         self.assertEqual(x.attrib['id'],'D1F8E1A4B7FC45BD91E8F0A0959041BF')
+-        self.assertEqual(x.attrib['version'],'3.27.34')
++        self.assertEqual(x.attrib['version'],'3.27.35')
+         self.assertEqual(x.attrib['type'],'watchface')
+ 
+     def test_devices(self):
+--- a/solar/tests_provider/test_v32694_shared_stress_threshold.py
++++ b/solar/tests_provider/test_v32694_shared_stress_threshold.py
+@@ -55,7 +55,7 @@
+ 
+     def test_manifest_still_watch_face_and_same_id(self):
+         m=(ROOT/'manifest.xml').read_text()
+-        self.assertIn('version="3.27.34"',m)
++        self.assertIn('version="3.27.35"',m)
+         self.assertIn('D1F8E1A4B7FC45BD91E8F0A0959041BF',m)
+         self.assertIn('type="watchface"',m)
+         ET.parse(ROOT/'manifest.xml')
