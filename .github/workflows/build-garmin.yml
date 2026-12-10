@@ -3,7 +3,7 @@ name: "Solar Rings 3.27.36"
 on:
   workflow_dispatch:
   push:
-    branches: [build-ow-verified-hazards-32736]
+    branches: [build-ow-rain-confidence-1312]
     paths:
       - '.github/workflows/build-garmin.yml'
       - 'SolarForecastUnderline_v32731.patch'
@@ -13,6 +13,7 @@ on:
       - 'SolarOwDecimal_v32735.patch'
       - 'SolarOwPro_v32736_1311.patch'
       - 'SolarOwProLabels_v1311.patch'
+      - 'OpenWeatherRainConfidence_v1312.patch'
 permissions:
   contents: read
 jobs:
@@ -57,6 +58,8 @@ jobs:
           (cd build && patch --batch -p1 < ../SolarOwPro_v32736_1311.patch)
           echo '236e454d969e538c7b9f737e5f53032fa2d1afcc1f58a22d6bf6e9355b15e62e  SolarOwProLabels_v1311.patch' | sha256sum -c
           (cd build && patch --batch -p1 < ../SolarOwProLabels_v1311.patch)
+          echo 'e010eb7bbcdad2570169eb7520203811ef12ab93c79a3a31ae925f39cc4eb988  OpenWeatherRainConfidence_v1312.patch' | sha256sum -c
+          (cd build && patch --batch -p1 < ../OpenWeatherRainConfidence_v1312.patch)
           (cd build/solar && python3 -m unittest discover -s tests_provider -p 'test_*.py' -v)
           test -s build/solar/source/SolarRingsIcon.mc
           (cd build/alerts && python3 -m unittest discover -s tests -p 'test_*.py' -v && node tests/test_icon.cjs && node tests/test_details.cjs && node tests/test_openweather.cjs)
@@ -70,7 +73,7 @@ jobs:
         with:
           sdk-version: '9.3.0'
           install-devices: 'true'
-      - name: Sign watch face with the existing Garmin release key
+      - name: Sign Alerty Meteo with the existing Garmin release key
         env:
           GARMIN_RELEASE_KEY: ${{ secrets.CONNECTIQ_DEVELOPER_KEY_BASE64 }}
         shell: bash
@@ -82,7 +85,7 @@ jobs:
           trap 'rm -f "$KEY"' EXIT
           printf '%s' "$GARMIN_RELEASE_KEY" | base64 -d > "$KEY"
           mkdir -p dist
-          for spec in "solar SolarRings7X_v32736" "alerts AlertyMeteo_v1311"; do
+          for spec in "alerts AlertyMeteo_v1312"; do
             read -r app output <<< "$spec"
             typecheck=()
             if [ "$app" = "alerts" ]; then typecheck=(-l 0); fi
@@ -94,7 +97,7 @@ jobs:
           sha256sum dist/*.prg dist/*.iq > dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: SolarOwPro_32736_1311_READY
+          name: AlertyMeteo_1312_READY
           path: |
             dist/*.prg
             dist/*.iq
