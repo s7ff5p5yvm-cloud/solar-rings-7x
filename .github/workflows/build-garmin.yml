@@ -1,9 +1,9 @@
 # Isolated signing run; does not change the main or test branch.
-name: Solar Rings 3.27.38 forecast grid
+name: Solar Rings 3.27.39 forecast palette
 on:
   workflow_dispatch:
   push:
-    branches: [build-forecast-grid-32738]
+    branches: [build-forecast-palette-32739]
     paths:
       - '.github/workflows/build-garmin.yml'
       - 'SolarForecastUnderline_v32731.patch'
@@ -16,6 +16,7 @@ on:
       - 'OpenWeatherRainConfidence_v1312.patch'
       - 'OpenWeatherUnknown_v32737_1313.patch'
       - 'SolarForecastGrid_v32738.patch'
+      - 'SolarForecastPalette_v32739.patch'
 permissions:
   contents: read
 jobs:
@@ -66,6 +67,8 @@ jobs:
           (cd build && patch --batch -p1 < ../OpenWeatherUnknown_v32737_1313.patch)
           echo '6977f95f90e7b7e4d38361dcad2ea1ad09f73395005a31ec0638c82590511f40  SolarForecastGrid_v32738.patch' | sha256sum -c
           (cd build && patch --batch -p1 < ../SolarForecastGrid_v32738.patch)
+          echo '0cfa8e44399068eb12db1ce197f051b9ffea43da8af1c058939408631562a6d3  SolarForecastPalette_v32739.patch' | sha256sum -c
+          (cd build && patch --batch -p1 < ../SolarForecastPalette_v32739.patch)
           (cd build/solar && python3 -m unittest discover -s tests_provider -p 'test_*.py' -v)
           test -s build/solar/source/SolarRingsIcon.mc
           (cd build/alerts && python3 -m unittest discover -s tests -p 'test_*.py' -v && node tests/test_icon.cjs && node tests/test_details.cjs && node tests/test_openweather.cjs)
@@ -91,7 +94,7 @@ jobs:
           trap 'rm -f "$KEY"' EXIT
           printf '%s' "$GARMIN_RELEASE_KEY" | base64 -d > "$KEY"
           mkdir -p dist
-          for spec in "solar SolarRings7X_v32738"; do
+          for spec in "solar SolarRings7X_v32739"; do
             read -r app output <<< "$spec"
             typecheck=()
             if [ "$app" = "alerts" ]; then typecheck=(-l 0); fi
@@ -103,7 +106,7 @@ jobs:
           sha256sum dist/*.prg dist/*.iq > dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: SolarForecastGrid_32738_READY
+          name: SolarForecastPalette_32739_READY
           path: |
             dist/*.prg
             dist/*.iq
