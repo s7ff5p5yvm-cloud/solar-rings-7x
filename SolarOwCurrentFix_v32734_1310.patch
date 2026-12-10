@@ -1,0 +1,343 @@
+--- a/solar/manifest.xml
++++ b/solar/manifest.xml
+@@ -6,7 +6,7 @@
+         entry="SolarRings7XApp"
+         name="@Strings.AppName"
+         launcherIcon="@Drawables.LauncherIcon"
+-        version="3.27.33"
++        version="3.27.34"
+         minSdkVersion="5.0.0">
+         <iq:products>
+             <iq:product id="fenix7xpro"/>
+--- a/solar/source/SolarForecastPrefs.mc
++++ b/solar/source/SolarForecastPrefs.mc
+@@ -13,6 +13,7 @@
+     function wind() { return _wind; }
+     function mask() { return _mask; }
+     function decode(s) {
++        if(s instanceof Lang.String && s.length()==31) { s=s.substring(0,10); }
+         if(!(s instanceof Lang.String) || (s.length()!=5 && s.length()!=10) || !s.substring(0,1).equals("W")) { return null; }
+         var speed=SolarRingsIcon.base62(s,1,2), mask=SolarRingsIcon.base62(s,3,2);
+         if(speed==null || mask==null || mask>1023 || (speed!=30 && speed!=39 && speed!=45 && speed!=50 && speed!=60 && speed!=70)) { return null; }
+--- a/solar/source/SolarOwCurrent.mc
++++ b/solar/source/SolarOwCurrent.mc
+@@ -39,6 +39,23 @@
+            (a[8]>400 && a[8]!=3843) || (a[9]>100 && a[9]!=3843)) { return null; }
+         return a;
+     }
++    function decodeProfile(s,now) {
++        if(!(s instanceof Lang.String) || s.length()!=31 || !s.substring(0,1).equals("W")) { return null; }
++        var minutes=SolarRingsIcon.base62(s,16,5);
++        if(minutes==null || minutes>(now/60).toNumber()) { return null; }
++        // The profile stores whole minutes. Keep the separately sourced
++        // humidity and wind; UV/cloud are unavailable on this backup packet.
++        var stamp=minutes*60;
++        var a=[SolarRingsIcon.base62(s,10,3),SolarRingsIcon.base62(s,13,3),stamp,
++            SolarRingsIcon.base62(s,21,2),SolarRingsIcon.base62(s,23,2),SolarRingsIcon.base62(s,25,2),
++            SolarRingsIcon.base62(s,27,2),SolarRingsIcon.base62(s,29,2),3843,3843];
++        for(var i=0;i<a.size();i++) { if(a[i]==null) { return null; } }
++        if(a[0]>18000 || a[1]>36000 || stamp<=0 || now-stamp>=TTL ||
++            a[3]<100 || a[3]>1800 || (a[4]!=3843 && (a[4]<100 || a[4]>1800)) ||
++            (a[5]!=3843 && (a[5]<200 || a[5]>804)) || (a[6]>100 && a[6]!=3843) ||
++            (a[7]>1500 && a[7]!=3843)) { return null; }
++        return a;
++    }
+     function poll(now) {
+         _next=now+60; _saved=null; _observation=null;
+         if(_id==null) {
+@@ -46,14 +63,14 @@
+             if(it==null) { return; }
+             var item=it.next();
+             while(item!=null) {
+-                if(item.longLabel!=null && item.longLabel.equals("Solar Rings ICON Weather")) { _id=item.complicationId; break; }
++                if(item.longLabel!=null && item.longLabel.equals("Solar Rings Forecast Settings")) { _id=item.complicationId; break; }
+                 item=it.next();
+             }
+         }
+         if(_id==null) { return; }
+         var value=Ciq.getComplication(_id);
+         if(value==null) { _id=null; return; }
+-        _saved=decode(value.unit,now);
++        _saved=decodeProfile(value.value,now);
+         if(_saved!=null) { _observation=new SolarOwObservation(_saved); }
+     }
+     function hasLocation(now,garmin) {
+--- a/solar/tests_provider/test_v32690_layout.py
++++ b/solar/tests_provider/test_v32690_layout.py
+@@ -14,7 +14,7 @@
+     def test_identity(self):
+         x=ET.fromstring(MANIFEST).find('{http://www.garmin.com/xml/connectiq}application')
+         self.assertEqual(x.attrib['id'],'D1F8E1A4B7FC45BD91E8F0A0959041BF')
+-        self.assertEqual(x.attrib['version'],'3.27.33')
++        self.assertEqual(x.attrib['version'],'3.27.34')
+         self.assertEqual(x.attrib['type'],'watchface')
+ 
+     def test_devices(self):
+--- a/solar/tests_provider/test_v32694_shared_stress_threshold.py
++++ b/solar/tests_provider/test_v32694_shared_stress_threshold.py
+@@ -55,7 +55,7 @@
+ 
+     def test_manifest_still_watch_face_and_same_id(self):
+         m=(ROOT/'manifest.xml').read_text()
+-        self.assertIn('version="3.27.33"',m)
++        self.assertIn('version="3.27.34"',m)
+         self.assertIn('D1F8E1A4B7FC45BD91E8F0A0959041BF',m)
+         self.assertIn('type="watchface"',m)
+         ET.parse(ROOT/'manifest.xml')
+--- a/alerts/manifest.xml
++++ b/alerts/manifest.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="UTF-8"?>
+ <iq:manifest xmlns:iq="http://www.garmin.com/xml/connectiq" version="3">
+-  <iq:application id="25FF4104A5F7475780B7E767B391F23D" type="watch-app" entry="ImgwApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.3.9" minSdkVersion="5.0.0">
++  <iq:application id="25FF4104A5F7475780B7E767B391F23D" type="watch-app" entry="ImgwApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.3.10" minSdkVersion="5.0.0">
+     <iq:products><iq:product id="fenix7xpro"/><iq:product id="fenix7xpronowifi"/></iq:products>
+     <iq:permissions><iq:uses-permission id="Communications"/><iq:uses-permission id="Background"/><iq:uses-permission id="ComplicationPublisher"/><iq:uses-permission id="Positioning"/></iq:permissions>
+     <iq:languages><iq:language>pol</iq:language><iq:language>eng</iq:language></iq:languages>
+--- a/alerts/source/ForecastPrefs.mc
++++ b/alerts/source/ForecastPrefs.mc
+@@ -32,6 +32,7 @@
+         try {
+             var c=read();
+             var value="W"+ImgwBadge.base62(c[0],2)+ImgwBadge.base62(c[2],2)+ImgwBadge.base62(c[6]+1,2)+ImgwBadge.base62(c[7]+1,2)+(c[8]?"1":"0");
++            value+=OpenWeatherCurrent.profileSuffix();
+             if(force || !value.equals(App.Storage.getValue(KEY))) {
+                 Ciq.updateComplication(3,{:value=>value});
+                 App.Storage.setValue(KEY,value);
+--- a/alerts/source/ImgwApp.mc
++++ b/alerts/source/ImgwApp.mc
+@@ -57,6 +57,11 @@
+     function initialize(v) { Menu2InputDelegate.initialize(); _v=v; }
+     function onSelect(item) {
+         var id=item.getId();
++        if (id.equals("ow-now")) {
++            var ow=new OwCurrentStatus();
++            Ui.pushView(ow,new OwCurrentStatusKeys(ow),Ui.SLIDE_LEFT);
++            return;
++        }
+         if (id.equals("forecast")) {
+             var forecast=new ForecastDetails();
+             Ui.pushView(forecast,new ForecastDetailsKeys(forecast),Ui.SLIDE_LEFT);
+@@ -165,6 +170,9 @@
+     function chooseArea() {
+         var menu=new Ui.Menu2({:title=>"Ulubione powiaty"});
+         menu.addItem(new Ui.MenuItem("Prognoza 3 h", "Pogoda i Garmin: pełna lista", "forecast", {}));
++        if(OpenWeatherFeed.selected()) {
++            menu.addItem(new Ui.MenuItem("Pogoda teraz", "OpenWeather: status", "ow-now", {}));
++        }
+         var picked=Imgw.selected();
+         if (picked.size()<Imgw.MAX_COUNTIES) {
+             menu.addItem(new Ui.MenuItem("Dodaj powiat", "Wybierz z całej Polski", "add", {}));
+@@ -388,3 +396,61 @@
+         drawStatus(dc,font);
+     }
+ }
++
++class OwCurrentStatus extends Ui.View {
++    var _job, _working, _lastTap;
++    function initialize() { View.initialize(); _job=null; _working=false; _lastTap=0; }
++    function retry() {
++        var now=Time.now().value();
++        if(_working || (now>=_lastTap && now-_lastTap<60)) { return; }
++        _lastTap=now;
++        _job=IconFeed.location(now);
++        try { _working=OpenWeatherCurrent.fetch(_job,method(:received)); }
++        catch(e) { OpenWeatherCurrent.record(8); _working=false; }
++        Ui.requestUpdate();
++    }
++    function received(code,data) {
++        try { OpenWeatherCurrent.save(code,data,_job); }
++        catch(e) { OpenWeatherCurrent.record(8); }
++        _working=false;
++        Ui.requestUpdate();
++    }
++    function statusText(now) {
++        if(_working) { return "Pobieranie…"; }
++        if(!OpenWeatherFeed.selected()) { return "OW nie jest wybrane"; }
++        if(!OpenWeatherFeed.ready()) { return "Brak klucza OW"; }
++        var status=App.Storage.getValue(OpenWeatherCurrent.STATUS);
++        if(status==1) {
++            var c=App.Storage.getValue(OpenWeatherCurrent.CACHE);
++            if(c==null || c.length()!=27) { return "Brak zapisu"; }
++            var stamp=ForecastRead.digit(c,7,6);
++            if(stamp==null || stamp>now || now-stamp>=3600) { return "Dane wygasły"; }
++            var t=ForecastRead.digit(c,13,2);
++            return ((t-1000)/10.0).format("%.1f")+" °C  ·  "+((now-stamp)/60).toNumber().toString()+" min";
++        }
++        if(status==2) { return "Niepełne dane OW"; }
++        if(status==4) { return "Pauza: tryb snu"; }
++        if(status==5) { return "Brak świeżej pozycji"; }
++        if(status==8) { return "Błąd połączenia"; }
++        if(status==401 || status==403) { return "Brak dostępu: "+status.toString(); }
++        if(status==429) { return "Limit: 429"; }
++        if(status!=null && status>=100) { return "HTTP "+status.toString(); }
++        return "Jeszcze nie pobrano";
++    }
++    function onUpdate(dc) {
++        dc.setColor(Gfx.COLOR_WHITE,Gfx.COLOR_BLACK); dc.clear();
++        var now=Time.now().value(), x=dc.getWidth()/2;
++        dc.drawText(x,48,Gfx.FONT_SMALL,"Pogoda teraz",Gfx.TEXT_JUSTIFY_CENTER);
++        dc.drawText(x,107,Gfx.FONT_TINY,statusText(now),Gfx.TEXT_JUSTIFY_CENTER);
++        var checked=App.Storage.getValue(OpenWeatherCurrent.CHECK);
++        if(checked!=null && checked<=now) {
++            dc.drawText(x,148,Gfx.FONT_XTINY,"Ostatnia próba: "+((now-checked)/60).toNumber().toString()+" min temu",Gfx.TEXT_JUSTIFY_CENTER);
++        }
++        dc.drawText(x,205,Gfx.FONT_TINY,"START: sprawdź teraz",Gfx.TEXT_JUSTIFY_CENTER);
++    }
++}
++class OwCurrentStatusKeys extends Ui.BehaviorDelegate {
++    var _status;
++    function initialize(v) { BehaviorDelegate.initialize(); _status=v; }
++    function onSelect() { _status.retry(); return true; }
++}
+--- a/alerts/source/OpenWeatherCurrent.mc
++++ b/alerts/source/OpenWeatherCurrent.mc
+@@ -10,7 +10,28 @@
+     const URL="https://api.openweathermap.org/data/4.0/onecall/current";
+     const MISSING=3843;
+     const CACHE="ow-current-v139";
+-    function clear() { App.Storage.deleteValue(CACHE); }
++    const STATUS="ow-current-status-v140";
++    const CHECK="ow-current-check-v140";
++    function record(code) {
++        App.Storage.setValue(STATUS,code);
++        App.Storage.setValue(CHECK,Time.now().value());
++        return false;
++    }
++    function clear() {
++        App.Storage.deleteValue(CACHE);
++        App.Storage.deleteValue(STATUS);
++        App.Storage.deleteValue(CHECK);
++        ForecastPrefs.publish(true);
++    }
++    // Standard `value` of the existing private profile: 10 settings chars plus
++    // 21 observation chars. Never depend on a custom string unit on hardware.
++    function profileSuffix() {
++        var c=App.Storage.getValue(CACHE);
++        if(!(c instanceof Lang.String) || c.length()!=27) { return ""; }
++        var dt=0;
++        for(var i=7;i<13;i++) { dt=dt*62+ImgwBadge.ALPHABET.find(c.substring(i,i+1)); }
++        return c.substring(1,7)+ImgwBadge.base62((dt/60).toNumber(),5)+c.substring(13,23);
++    }
+     function publish(forecast) {
+         var current=App.Storage.getValue(CACHE);
+         // Keep the 31-character forecast value backward compatible. The
+@@ -18,9 +39,11 @@
+         Ciq.updateComplication(2,{:value=>forecast,:units=>current==null?"X":current});
+     }
+     function fetch(job,callback) {
+-        if(job==null || !OpenWeatherFeed.selected() || IconFeed.iconPaused()) { return false; }
++        if(!OpenWeatherFeed.selected()) { return record(3); }
++        if(IconFeed.iconPaused()) { return record(4); }
++        if(job==null) { return record(5); }
+         var key=OpenWeatherFeed.key();
+-        if(key==null) { return false; }
++        if(key==null) { return record(6); }
+         Com.makeWebRequest(URL,{"lat"=>job[2].format("%.5f"),"lon"=>job[3].format("%.5f"),
+             "units"=>"metric","appid"=>key},{
+             :method=>Com.HTTP_REQUEST_METHOD_GET,:responseType=>Com.HTTP_RESPONSE_CONTENT_TYPE_JSON
+@@ -33,10 +56,13 @@
+     }
+     function encode(response,job,now) {
+         if(job==null || !(response instanceof Lang.Dictionary)) { return null; }
+-        var rows=response["data"];
+-        if(!(rows instanceof Lang.Array) || rows.size()!=1 || !(rows[0] instanceof Lang.Dictionary)) { return null; }
+-        var row=rows[0], stamp=row["dt"], weather=row["weather"], code=MISSING;
+-        if(!IconFeed.integer(stamp) || stamp<=0 || stamp>now || now-stamp>=3600) { return null; }
++        var row=response["data"];
++        if(row instanceof Lang.Array) { row=row.size()==1?row[0]:null; }
++        if(!(row instanceof Lang.Dictionary)) { row=response["current"]; }
++        if(!(row instanceof Lang.Dictionary)) { return null; }
++        var stamp=row["dt"], weather=row["weather"], code=MISSING;
++        if(!IconFeed.integer(stamp) || stamp<=0 || stamp>now+90 || now-stamp>=3600) { return null; }
++        if(stamp>now) { stamp=now; }
+         var temp=metric(row["temp"],-90,80,10,1000);
+         if(temp==MISSING) { return null; }
+         if(weather instanceof Lang.Array && weather.size()>0 && weather[0] instanceof Lang.Dictionary) {
+@@ -50,12 +76,15 @@
+             ImgwBadge.base62(metric(row["clouds"],0,100,1,0),2);
+     }
+     function save(code,data,job) {
+-        if(code!=200 || !OpenWeatherFeed.selected() || !OpenWeatherFeed.ready() || job==null) { return false; }
++        if(!OpenWeatherFeed.selected() || !OpenWeatherFeed.ready() || job==null) { return false; }
++        if(code!=200) { return record(code<0?8:code); }
+         var now=Time.now().value(), place=IconFeed.location(now);
+-        if(place==null || place[0]!=job[0] || place[1]!=job[1]) { return false; }
++        if(place==null || place[0]!=job[0] || place[1]!=job[1]) { return record(5); }
+         var packet=encode(data,job,now);
+-        if(packet==null) { return false; }
++        if(packet==null) { return record(2); }
+         App.Storage.setValue(CACHE,packet);
++        record(1);
++        ForecastPrefs.publish(true);
+         var forecast=App.Storage.getValue(IconFeed.DETAILS);
+         if(!(forecast instanceof Lang.String) || forecast.length()!=31 ||
+             !forecast.substring(0,7).equals("O"+packet.substring(1,7))) { forecast="X"; }
+--- a/alerts/tests/test_openweather.cjs
++++ b/alerts/tests/test_openweather.cjs
+@@ -34,10 +34,11 @@
+     "DETAILS,METRICS,SUCCESS,numeric,valid,integer,confidence,riskIcons,possibleConfig,possible,location,iconPaused,intervalGate,tenths",
+     {Lang,App,Com,Ciq,Time,Weather,Monitor,ImgwBadge});
+ const WindRule=load("../source/WindRule.mc","WindRule","reasons,garmin",{Weather});
+-const ForecastPrefs=load("../source/ForecastPrefs.mc","ForecastPrefs","read,publish",{App,Ciq,Lang,ImgwBadge});
++const CurrentBridge={profileSuffix:()=>OpenWeatherCurrent.profileSuffix()};
++const ForecastPrefs=load("../source/ForecastPrefs.mc","ForecastPrefs","read,publish",{App,Ciq,Lang,ImgwBadge,OpenWeatherCurrent:CurrentBridge});
+ const OpenWeatherFeed={selected:()=>properties.get("forecastProviderV133")===1, key:()=>properties.get("owApiKeyV133"), ready:()=>typeof properties.get("owApiKeyV133")==="string"};
+ const OpenWeatherCurrent=load("../source/OpenWeatherCurrent.mc","OpenWeatherCurrent",
+-    "fetch,encode,save,clear,publish,CACHE",{Lang,App,Ciq,Com,Math,Time,IconFeed,ImgwBadge,OpenWeatherFeed});
++    "fetch,encode,save,clear,publish,CACHE,STATUS,profileSuffix",{Lang,App,Ciq,Com,Math,Time,IconFeed,ImgwBadge,OpenWeatherFeed,ForecastPrefs});
+ const O=load("../source/OpenWeatherFeed.mc","OpenWeatherFeed",
+     "fetch,key,syncSource,settingsChanged,encode,classify,save,cachedCount,masked",
+     {Lang,App,Com,Ciq,Time,IconFeed,ImgwBadge,WindRule,ForecastPrefs,OpenWeatherCurrent});
+@@ -191,7 +192,7 @@
+ assert.equal(O.fetch(now,()=>{}),null);
+ properties.set("forecastProviderV133",1);
+ stored.set(IconFeed.DETAILS,"I"+"x".repeat(30)); stored.set("unrelated-imgw-data","intact");
+-O.syncSource(); assert.deepEqual(publications.at(-1),[2,"X"]);
++O.syncSource(); assert.deepEqual(publications.filter(x=>x[0]===2).at(-1),[2,"X"]);
+ assert.equal(stored.has(IconFeed.DETAILS),false);
+ assert.equal(stored.get("unrelated-imgw-data"),"intact");
+ assert.equal(O.fetch(now,()=>{}),null); assert.equal(requests.length,0);
+@@ -219,7 +220,7 @@
+ assert.equal(JSON.stringify([...stored.entries(),publications]).includes(dummy),false);
+ properties.set("forecastProviderV133",0); O.syncSource();
+ assert.equal(stored.has(IconFeed.DETAILS),false);
+-assert.deepEqual(publications.at(-1),[2,"X"]);
++assert.deepEqual(publications.filter(x=>x[0]===2).at(-1),[2,"X"]);
+ assert.equal(O.save(200,data,job),false); // late callback cannot restore disabled provider
+ properties.set("forecastProviderV133",1); O.syncSource();
+ assert.equal(O.save(200,partial,job),true);
+@@ -238,7 +239,7 @@
+ const currentJob=IconFeed.location(now);
+ assert(currentJob);
+ const current={data:[{dt:now-120,temp:-1.3,feels_like:-4.7,humidity:88,wind_speed:3.1,uvi:.4,clouds:100,weather:[{id:511}]}]};
+-const CurrentFace=load("../../solar/source/SolarOwCurrent.mc","SolarOwCurrent","decode,weatherCode,scaled",{
++const CurrentFace=load("../../solar/source/SolarOwCurrent.mc","SolarOwCurrent","decode,decodeProfile,weatherCode,scaled",{
+   Lang,Weather:new Proxy({}, {get:(_,key)=>key}),Gfx:{},Ciq:{},Time,
+   SolarRingsIcon:{base62:(s,i,w)=>from62(s.slice(i,i+w))}
+ });
+@@ -265,7 +266,18 @@
+ assert.equal(CurrentFace.decode(compact.slice(0,-2),now),null);
+ assert.equal(OpenWeatherCurrent.encode({data:[{dt:now-120,temp:null}]},currentJob,now),null);
+ assert.equal(OpenWeatherCurrent.encode({data:[{dt:now-3600,temp:3}]},currentJob,now),null);
++const prof=publications.filter(x=>x[0]===3).at(-1)[1];
++assert.equal(prof.length,31);
++assert.equal(OpenWeatherCurrent.profileSuffix().length,21);
++assert.deepEqual(CurrentFace.decodeProfile(prof,now),[14008,19993,Math.floor((now-120)/60)*60,987,953,511,88,31,3843,3843]);
++assert.equal(CurrentFace.decodeProfile(prof,now+3600),null);
++assert.equal(CurrentFace.decodeProfile(prof.slice(0,10),now),null);
++assert.equal(FacePrefs.decode(prof)[0],39);
++assert(OpenWeatherCurrent.encode({data:current.data[0]},currentJob,now));
++assert(OpenWeatherCurrent.encode({data:[{dt:now+30,temp:3}]},currentJob,now));
++assert.equal(OpenWeatherCurrent.encode({data:[{dt:now+91,temp:3}]},currentJob,now),null);
+ assert.equal(OpenWeatherCurrent.save(429,current,currentJob),false);
++assert.equal(stored.get(OpenWeatherCurrent.STATUS),429);
+ const oldLength=publications.length;
+ position=[49.13,20.00];
+ assert.equal(OpenWeatherCurrent.save(200,current,currentJob),false);
+@@ -276,4 +288,5 @@
+ OpenWeatherCurrent.clear();
+ OpenWeatherCurrent.publish(originalForecast);
+ assert.equal(units.at(-1),"X");
++assert.equal(publications.filter(x=>x[0]===3).at(-1)[1].length,10);
+ console.log("OW current snapshot and signed-complication compatibility checks passed");
