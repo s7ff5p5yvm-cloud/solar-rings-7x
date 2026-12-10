@@ -1,0 +1,657 @@
+diff --git a/solar/manifest.xml b/solar/manifest.xml
+index 060b7bc..0d05457 100644
+--- a/solar/manifest.xml
++++ b/solar/manifest.xml
+@@ -6,7 +6,7 @@
+         entry="SolarRings7XApp"
+         name="@Strings.AppName"
+         launcherIcon="@Drawables.LauncherIcon"
+-        version="3.27.38"
++        version="3.27.39"
+         minSdkVersion="5.0.0">
+         <iq:products>
+             <iq:product id="fenix7xpro"/>
+diff --git a/solar/resources/settings/settings.xml b/solar/resources/settings/settings.xml
+index a2c3a59..8658b37 100644
+--- a/solar/resources/settings/settings.xml
++++ b/solar/resources/settings/settings.xml
+@@ -452,4 +452,208 @@
+     </settingConfig>
+   </setting>
+   <setting propertyKey="@Properties.forecastStripV32710" title="@Strings.title_forecastStripV32710"><settingConfig type="boolean" /></setting>
++  <setting propertyKey="@Properties.forecastColor1hV32739" title="@Strings.title_forecastColor1hV32739">
++    <settingConfig type="list">
++      <listEntry value="48">@Strings.fcMip48</listEntry>
++      <listEntry value="23">@Strings.fcMip23</listEntry>
++      <listEntry value="63">@Strings.fcMip63</listEntry>
++      <listEntry value="27">@Strings.fcMip27</listEntry>
++      <listEntry value="44">@Strings.fcMip44</listEntry>
++      <listEntry value="35">@Strings.fcMip35</listEntry>
++      <listEntry value="51">@Strings.fcMip51</listEntry>
++      <listEntry value="0">@Strings.fcMip0</listEntry>
++      <listEntry value="1">@Strings.fcMip1</listEntry>
++      <listEntry value="2">@Strings.fcMip2</listEntry>
++      <listEntry value="3">@Strings.fcMip3</listEntry>
++      <listEntry value="4">@Strings.fcMip4</listEntry>
++      <listEntry value="5">@Strings.fcMip5</listEntry>
++      <listEntry value="6">@Strings.fcMip6</listEntry>
++      <listEntry value="7">@Strings.fcMip7</listEntry>
++      <listEntry value="8">@Strings.fcMip8</listEntry>
++      <listEntry value="9">@Strings.fcMip9</listEntry>
++      <listEntry value="10">@Strings.fcMip10</listEntry>
++      <listEntry value="11">@Strings.fcMip11</listEntry>
++      <listEntry value="12">@Strings.fcMip12</listEntry>
++      <listEntry value="13">@Strings.fcMip13</listEntry>
++      <listEntry value="14">@Strings.fcMip14</listEntry>
++      <listEntry value="15">@Strings.fcMip15</listEntry>
++      <listEntry value="16">@Strings.fcMip16</listEntry>
++      <listEntry value="17">@Strings.fcMip17</listEntry>
++      <listEntry value="18">@Strings.fcMip18</listEntry>
++      <listEntry value="19">@Strings.fcMip19</listEntry>
++      <listEntry value="20">@Strings.fcMip20</listEntry>
++      <listEntry value="21">@Strings.fcMip21</listEntry>
++      <listEntry value="22">@Strings.fcMip22</listEntry>
++      <listEntry value="24">@Strings.fcMip24</listEntry>
++      <listEntry value="25">@Strings.fcMip25</listEntry>
++      <listEntry value="26">@Strings.fcMip26</listEntry>
++      <listEntry value="28">@Strings.fcMip28</listEntry>
++      <listEntry value="29">@Strings.fcMip29</listEntry>
++      <listEntry value="30">@Strings.fcMip30</listEntry>
++      <listEntry value="31">@Strings.fcMip31</listEntry>
++      <listEntry value="32">@Strings.fcMip32</listEntry>
++      <listEntry value="33">@Strings.fcMip33</listEntry>
++      <listEntry value="34">@Strings.fcMip34</listEntry>
++      <listEntry value="36">@Strings.fcMip36</listEntry>
++      <listEntry value="37">@Strings.fcMip37</listEntry>
++      <listEntry value="38">@Strings.fcMip38</listEntry>
++      <listEntry value="39">@Strings.fcMip39</listEntry>
++      <listEntry value="40">@Strings.fcMip40</listEntry>
++      <listEntry value="41">@Strings.fcMip41</listEntry>
++      <listEntry value="42">@Strings.fcMip42</listEntry>
++      <listEntry value="43">@Strings.fcMip43</listEntry>
++      <listEntry value="45">@Strings.fcMip45</listEntry>
++      <listEntry value="46">@Strings.fcMip46</listEntry>
++      <listEntry value="47">@Strings.fcMip47</listEntry>
++      <listEntry value="49">@Strings.fcMip49</listEntry>
++      <listEntry value="50">@Strings.fcMip50</listEntry>
++      <listEntry value="52">@Strings.fcMip52</listEntry>
++      <listEntry value="53">@Strings.fcMip53</listEntry>
++      <listEntry value="54">@Strings.fcMip54</listEntry>
++      <listEntry value="55">@Strings.fcMip55</listEntry>
++      <listEntry value="56">@Strings.fcMip56</listEntry>
++      <listEntry value="57">@Strings.fcMip57</listEntry>
++      <listEntry value="58">@Strings.fcMip58</listEntry>
++      <listEntry value="59">@Strings.fcMip59</listEntry>
++      <listEntry value="60">@Strings.fcMip60</listEntry>
++      <listEntry value="61">@Strings.fcMip61</listEntry>
++      <listEntry value="62">@Strings.fcMip62</listEntry>
++    </settingConfig>
++  </setting>
++  <setting propertyKey="@Properties.forecastColor2hV32739" title="@Strings.title_forecastColor2hV32739">
++    <settingConfig type="list">
++      <listEntry value="48">@Strings.fcMip48</listEntry>
++      <listEntry value="23">@Strings.fcMip23</listEntry>
++      <listEntry value="63">@Strings.fcMip63</listEntry>
++      <listEntry value="27">@Strings.fcMip27</listEntry>
++      <listEntry value="44">@Strings.fcMip44</listEntry>
++      <listEntry value="35">@Strings.fcMip35</listEntry>
++      <listEntry value="51">@Strings.fcMip51</listEntry>
++      <listEntry value="0">@Strings.fcMip0</listEntry>
++      <listEntry value="1">@Strings.fcMip1</listEntry>
++      <listEntry value="2">@Strings.fcMip2</listEntry>
++      <listEntry value="3">@Strings.fcMip3</listEntry>
++      <listEntry value="4">@Strings.fcMip4</listEntry>
++      <listEntry value="5">@Strings.fcMip5</listEntry>
++      <listEntry value="6">@Strings.fcMip6</listEntry>
++      <listEntry value="7">@Strings.fcMip7</listEntry>
++      <listEntry value="8">@Strings.fcMip8</listEntry>
++      <listEntry value="9">@Strings.fcMip9</listEntry>
++      <listEntry value="10">@Strings.fcMip10</listEntry>
++      <listEntry value="11">@Strings.fcMip11</listEntry>
++      <listEntry value="12">@Strings.fcMip12</listEntry>
++      <listEntry value="13">@Strings.fcMip13</listEntry>
++      <listEntry value="14">@Strings.fcMip14</listEntry>
++      <listEntry value="15">@Strings.fcMip15</listEntry>
++      <listEntry value="16">@Strings.fcMip16</listEntry>
++      <listEntry value="17">@Strings.fcMip17</listEntry>
++      <listEntry value="18">@Strings.fcMip18</listEntry>
++      <listEntry value="19">@Strings.fcMip19</listEntry>
++      <listEntry value="20">@Strings.fcMip20</listEntry>
++      <listEntry value="21">@Strings.fcMip21</listEntry>
++      <listEntry value="22">@Strings.fcMip22</listEntry>
++      <listEntry value="24">@Strings.fcMip24</listEntry>
++      <listEntry value="25">@Strings.fcMip25</listEntry>
++      <listEntry value="26">@Strings.fcMip26</listEntry>
++      <listEntry value="28">@Strings.fcMip28</listEntry>
++      <listEntry value="29">@Strings.fcMip29</listEntry>
++      <listEntry value="30">@Strings.fcMip30</listEntry>
++      <listEntry value="31">@Strings.fcMip31</listEntry>
++      <listEntry value="32">@Strings.fcMip32</listEntry>
++      <listEntry value="33">@Strings.fcMip33</listEntry>
++      <listEntry value="34">@Strings.fcMip34</listEntry>
++      <listEntry value="36">@Strings.fcMip36</listEntry>
++      <listEntry value="37">@Strings.fcMip37</listEntry>
++      <listEntry value="38">@Strings.fcMip38</listEntry>
++      <listEntry value="39">@Strings.fcMip39</listEntry>
++      <listEntry value="40">@Strings.fcMip40</listEntry>
++      <listEntry value="41">@Strings.fcMip41</listEntry>
++      <listEntry value="42">@Strings.fcMip42</listEntry>
++      <listEntry value="43">@Strings.fcMip43</listEntry>
++      <listEntry value="45">@Strings.fcMip45</listEntry>
++      <listEntry value="46">@Strings.fcMip46</listEntry>
++      <listEntry value="47">@Strings.fcMip47</listEntry>
++      <listEntry value="49">@Strings.fcMip49</listEntry>
++      <listEntry value="50">@Strings.fcMip50</listEntry>
++      <listEntry value="52">@Strings.fcMip52</listEntry>
++      <listEntry value="53">@Strings.fcMip53</listEntry>
++      <listEntry value="54">@Strings.fcMip54</listEntry>
++      <listEntry value="55">@Strings.fcMip55</listEntry>
++      <listEntry value="56">@Strings.fcMip56</listEntry>
++      <listEntry value="57">@Strings.fcMip57</listEntry>
++      <listEntry value="58">@Strings.fcMip58</listEntry>
++      <listEntry value="59">@Strings.fcMip59</listEntry>
++      <listEntry value="60">@Strings.fcMip60</listEntry>
++      <listEntry value="61">@Strings.fcMip61</listEntry>
++      <listEntry value="62">@Strings.fcMip62</listEntry>
++    </settingConfig>
++  </setting>
++  <setting propertyKey="@Properties.forecastColor3hV32739" title="@Strings.title_forecastColor3hV32739">
++    <settingConfig type="list">
++      <listEntry value="48">@Strings.fcMip48</listEntry>
++      <listEntry value="23">@Strings.fcMip23</listEntry>
++      <listEntry value="63">@Strings.fcMip63</listEntry>
++      <listEntry value="27">@Strings.fcMip27</listEntry>
++      <listEntry value="44">@Strings.fcMip44</listEntry>
++      <listEntry value="35">@Strings.fcMip35</listEntry>
++      <listEntry value="51">@Strings.fcMip51</listEntry>
++      <listEntry value="0">@Strings.fcMip0</listEntry>
++      <listEntry value="1">@Strings.fcMip1</listEntry>
++      <listEntry value="2">@Strings.fcMip2</listEntry>
++      <listEntry value="3">@Strings.fcMip3</listEntry>
++      <listEntry value="4">@Strings.fcMip4</listEntry>
++      <listEntry value="5">@Strings.fcMip5</listEntry>
++      <listEntry value="6">@Strings.fcMip6</listEntry>
++      <listEntry value="7">@Strings.fcMip7</listEntry>
++      <listEntry value="8">@Strings.fcMip8</listEntry>
++      <listEntry value="9">@Strings.fcMip9</listEntry>
++      <listEntry value="10">@Strings.fcMip10</listEntry>
++      <listEntry value="11">@Strings.fcMip11</listEntry>
++      <listEntry value="12">@Strings.fcMip12</listEntry>
++      <listEntry value="13">@Strings.fcMip13</listEntry>
++      <listEntry value="14">@Strings.fcMip14</listEntry>
++      <listEntry value="15">@Strings.fcMip15</listEntry>
++      <listEntry value="16">@Strings.fcMip16</listEntry>
++      <listEntry value="17">@Strings.fcMip17</listEntry>
++      <listEntry value="18">@Strings.fcMip18</listEntry>
++      <listEntry value="19">@Strings.fcMip19</listEntry>
++      <listEntry value="20">@Strings.fcMip20</listEntry>
++      <listEntry value="21">@Strings.fcMip21</listEntry>
++      <listEntry value="22">@Strings.fcMip22</listEntry>
++      <listEntry value="24">@Strings.fcMip24</listEntry>
++      <listEntry value="25">@Strings.fcMip25</listEntry>
++      <listEntry value="26">@Strings.fcMip26</listEntry>
++      <listEntry value="28">@Strings.fcMip28</listEntry>
++      <listEntry value="29">@Strings.fcMip29</listEntry>
++      <listEntry value="30">@Strings.fcMip30</listEntry>
++      <listEntry value="31">@Strings.fcMip31</listEntry>
++      <listEntry value="32">@Strings.fcMip32</listEntry>
++      <listEntry value="33">@Strings.fcMip33</listEntry>
++      <listEntry value="34">@Strings.fcMip34</listEntry>
++      <listEntry value="36">@Strings.fcMip36</listEntry>
++      <listEntry value="37">@Strings.fcMip37</listEntry>
++      <listEntry value="38">@Strings.fcMip38</listEntry>
++      <listEntry value="39">@Strings.fcMip39</listEntry>
++      <listEntry value="40">@Strings.fcMip40</listEntry>
++      <listEntry value="41">@Strings.fcMip41</listEntry>
++      <listEntry value="42">@Strings.fcMip42</listEntry>
++      <listEntry value="43">@Strings.fcMip43</listEntry>
++      <listEntry value="45">@Strings.fcMip45</listEntry>
++      <listEntry value="46">@Strings.fcMip46</listEntry>
++      <listEntry value="47">@Strings.fcMip47</listEntry>
++      <listEntry value="49">@Strings.fcMip49</listEntry>
++      <listEntry value="50">@Strings.fcMip50</listEntry>
++      <listEntry value="52">@Strings.fcMip52</listEntry>
++      <listEntry value="53">@Strings.fcMip53</listEntry>
++      <listEntry value="54">@Strings.fcMip54</listEntry>
++      <listEntry value="55">@Strings.fcMip55</listEntry>
++      <listEntry value="56">@Strings.fcMip56</listEntry>
++      <listEntry value="57">@Strings.fcMip57</listEntry>
++      <listEntry value="58">@Strings.fcMip58</listEntry>
++      <listEntry value="59">@Strings.fcMip59</listEntry>
++      <listEntry value="60">@Strings.fcMip60</listEntry>
++      <listEntry value="61">@Strings.fcMip61</listEntry>
++      <listEntry value="62">@Strings.fcMip62</listEntry>
++    </settingConfig>
++  </setting>
+ </settings>
+\ No newline at end of file
+diff --git a/solar/resources/settings/properties.xml b/solar/resources/settings/properties.xml
+index 53be5a9..35b4177 100644
+--- a/solar/resources/settings/properties.xml
++++ b/solar/resources/settings/properties.xml
+@@ -47,4 +47,7 @@
+   <property id="stressOrangeV32696" type="number">51</property>
+   <property id="tempLayoutTestV32412" type="number">0</property>
+   <property id="forecastStripV32710" type="boolean">true</property>
++  <property id="forecastColor1hV32739" type="number">48</property>
++  <property id="forecastColor2hV32739" type="number">23</property>
++  <property id="forecastColor3hV32739" type="number">63</property>
+ </properties>
+\ No newline at end of file
+diff --git a/solar/resources/forecast_palette_strings.xml b/solar/resources/forecast_palette_strings.xml
+new file mode 100644
+index 0000000..208c2e2
+--- /dev/null
++++ b/solar/resources/forecast_palette_strings.xml
+@@ -0,0 +1,70 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<strings>
++  <string id="title_forecastColor1hV32739">Kolor ikon: do 1 godziny</string>
++  <string id="title_forecastColor2hV32739">Kolor ikon: za 1–2 godziny</string>
++  <string id="title_forecastColor3hV32739">Kolor ikon: za 2–3 godziny</string>
++  <string id="fcMip0">Czarny (zlewa się z tłem) (#000000)</string>
++  <string id="fcMip1">Granat bardzo ciemny (#000055)</string>
++  <string id="fcMip2">Granat (#0000AA)</string>
++  <string id="fcMip3">Czysty niebieski (#0000FF)</string>
++  <string id="fcMip4">Ciemna zieleń (#005500)</string>
++  <string id="fcMip5">Ciemny morski (#005555)</string>
++  <string id="fcMip6">Kobalt ciemny (#0055AA)</string>
++  <string id="fcMip7">Kobalt (#0055FF)</string>
++  <string id="fcMip8">Zielony (#00AA00)</string>
++  <string id="fcMip9">Szmaragd ciemny (#00AA55)</string>
++  <string id="fcMip10">Turkus ciemny (#00AAAA)</string>
++  <string id="fcMip11">Błękit (#00AAFF)</string>
++  <string id="fcMip12">Jaskrawa zieleń (#00FF00)</string>
++  <string id="fcMip13">Zielony neonowy (#00FF55)</string>
++  <string id="fcMip14">Zieleń morska (#00FFAA)</string>
++  <string id="fcMip15">Cyjan (#00FFFF)</string>
++  <string id="fcMip16">Bordowy ciemny (#550000)</string>
++  <string id="fcMip17">Śliwkowy ciemny (#550055)</string>
++  <string id="fcMip18">Indygo ciemne (#5500AA)</string>
++  <string id="fcMip19">Indygo (#5500FF)</string>
++  <string id="fcMip20">Oliwkowy ciemny (#555500)</string>
++  <string id="fcMip21">Ciemnoszary (#555555)</string>
++  <string id="fcMip22">Przygaszony niebieski (#5555AA)</string>
++  <string id="fcMip23">Chabrowy (#5555FF)</string>
++  <string id="fcMip24">Trawiasty (#55AA00)</string>
++  <string id="fcMip25">Zieleń liści (#55AA55)</string>
++  <string id="fcMip26">Morski przygaszony (#55AAAA)</string>
++  <string id="fcMip27">Jaśniejszy niebieski (#55AAFF)</string>
++  <string id="fcMip28">Zieleń jaskrawa (#55FF00)</string>
++  <string id="fcMip29">Jasna zieleń (#55FF55)</string>
++  <string id="fcMip30">Zieleń miętowa (#55FFAA)</string>
++  <string id="fcMip31">Jasny cyjan (#55FFFF)</string>
++  <string id="fcMip32">Ciemnoczerwony (#AA0000)</string>
++  <string id="fcMip33">Wiśniowy (#AA0055)</string>
++  <string id="fcMip34">Purpura ciemna (#AA00AA)</string>
++  <string id="fcMip35">Nasycony fiolet (#AA00FF)</string>
++  <string id="fcMip36">Rdzawy (#AA5500)</string>
++  <string id="fcMip37">Ceglasty (#AA5555)</string>
++  <string id="fcMip38">Wrzosowy (#AA55AA)</string>
++  <string id="fcMip39">Jasny fiolet (#AA55FF)</string>
++  <string id="fcMip40">Ciemnożółty (#AAAA00)</string>
++  <string id="fcMip41">Oliwkowy (#AAAA55)</string>
++  <string id="fcMip42">Jasnoszary (#AAAAAA)</string>
++  <string id="fcMip43">Lawendowy (#AAAAFF)</string>
++  <string id="fcMip44">Limonkowy (#AAFF00)</string>
++  <string id="fcMip45">Jasna limonka (#AAFF55)</string>
++  <string id="fcMip46">Miętowy (#AAFFAA)</string>
++  <string id="fcMip47">Blady turkus (#AAFFFF)</string>
++  <string id="fcMip48">Czerwony (#FF0000)</string>
++  <string id="fcMip49">Malinowy (#FF0055)</string>
++  <string id="fcMip50">Amarantowy (#FF00AA)</string>
++  <string id="fcMip51">Fuksja (#FF00FF)</string>
++  <string id="fcMip52">Czerwono-pomarańczowy (#FF5500)</string>
++  <string id="fcMip53">Koralowy (#FF5555)</string>
++  <string id="fcMip54">Róż malinowy (#FF55AA)</string>
++  <string id="fcMip55">Jaskrawy róż (#FF55FF)</string>
++  <string id="fcMip56">Bursztynowy (#FFAA00)</string>
++  <string id="fcMip57">Brzoskwiniowy (#FFAA55)</string>
++  <string id="fcMip58">Łososiowy (#FFAAAA)</string>
++  <string id="fcMip59">Róż pastelowy (#FFAAFF)</string>
++  <string id="fcMip60">Żółty (#FFFF00)</string>
++  <string id="fcMip61">Cytrynowy (#FFFF55)</string>
++  <string id="fcMip62">Kremowy (#FFFFAA)</string>
++  <string id="fcMip63">Biały (#FFFFFF)</string>
++</strings>
+diff --git a/solar/source/SolarRingsForecast.mc b/solar/source/SolarRingsForecast.mc
+index 8c5d041..1d11427 100644
+--- a/solar/source/SolarRingsForecast.mc
++++ b/solar/source/SolarRingsForecast.mc
+@@ -37,7 +37,9 @@ module SolarRingsForecast {
+     var _validTimes = [0,0,0,0];
+     var _validUsed = 0;
+     var _chosenKinds = [0,0,0,0,0,0];
+-    var _chosenColors = [0,0,0,0,0,0];
++    var _chosenWindows = [0,0,0,0,0,0];
++    var _paletteReady = false;
++    var _palette = [RED,CORNFLOWER,WHITE];
+     var _chosenMarks = [false,false,false,false,false,false];
+ 
+     function confidence() {
+@@ -147,6 +149,7 @@ module SolarRingsForecast {
+     }
+ 
+     function reset() {
++        _paletteReady = false;
+         _next = 0;
+         _lastNow = 0;
+         _used = 0;
+@@ -154,10 +157,34 @@ module SolarRingsForecast {
+         _knownNow = false;
+     }
+ 
++    function forecastWindow(delta) {
++        if (delta <= 3600) { return 0; }
++        if (delta <= 7200) { return 1; }
++        return 2;
++    }
++
++    function paletteColor(index, fallback) {
++        if (!(index instanceof Lang.Number) || index<0 || index>63) { return fallback; }
++        return (((index>>4)*85)<<16) | ((((index>>2)&3)*85)<<8) | ((index&3)*85);
++    }
++
++    function loadPalette() {
++        // Read once per settings transaction, not per draw or weather poll.
++        // Each read is isolated so a missing old setting cannot affect others.
++        _paletteReady=true;
++        _palette[0]=RED; _palette[1]=CORNFLOWER; _palette[2]=WHITE;
++        try { _palette[0]=paletteColor(App.Properties.getValue("forecastColor1hV32739"),RED); } catch(e) { }
++        try { _palette[1]=paletteColor(App.Properties.getValue("forecastColor2hV32739"),CORNFLOWER); } catch(e) { }
++        try { _palette[2]=paletteColor(App.Properties.getValue("forecastColor3hV32739"),WHITE); } catch(e) { }
++    }
++
++    function markerColorForWindow(window) {
++        if(!_paletteReady) { loadPalette(); }
++        return _palette[window];
++    }
++
+     function markerColor(delta) {
+-        if (delta <= 3600) { return RED; }
+-        if (delta <= 7200) { return CORNFLOWER; }
+-        return WHITE;
++        return markerColorForWindow(forecastWindow(delta));
+     }
+ 
+     function drawUncertainForecast(dc, rows, x, y, color) {
+@@ -217,23 +244,23 @@ module SolarRingsForecast {
+ 
+     // Order is chronological before drawing. Try to stack the same time
+     // window in one column; if it would spill, pack across all six slots.
+-    function drawOrderedForecast(dc,kinds,colors,marks,count) {
++    function drawOrderedForecast(dc,kinds,windows,marks,count) {
+         var visible=count>GRID_LIMIT?GRID_LIMIT:count;
+         if(visible==0) { return; }
+         var sameWindow=false, slots=0;
+         for(var i=1;i<visible;i++) {
+-            if(colors[i]==colors[i-1]) { sameWindow=true; }
++            if(windows[i]==windows[i-1]) { sameWindow=true; }
+             else if(slots%2==0) { slots++; }
+             slots++;
+         }
+         var grid=visible>3 || sameWindow;
+         var groupFits=slots<GRID_LIMIT, pos=0;
+         for(var i=0;i<visible;i++) {
+-            var rows=MASKS[kinds[i]], color=colors[i], marked=marks[i];
++            var rows=MASKS[kinds[i]], color=markerColorForWindow(windows[i]), marked=marks[i];
+             if(!grid) {
+                 drawSingleForecast(dc,rows,COMPARE_X+i*COMPARE_STEP,SINGLE_Y,color,marked);
+             } else {
+-                if(groupFits && i>0 && colors[i]!=colors[i-1] && pos%2==1) { pos++; }
++                if(groupFits && i>0 && windows[i]!=windows[i-1] && pos%2==1) { pos++; }
+                 var x=COMPARE_X+2+(pos/2)*COMPARE_STEP;
+                 drawGridForecast(dc,rows,x,pos%2==0?GRID_UPPER:GRID_LOWER,color,marked);
+                 pos++;
+@@ -299,7 +326,7 @@ module SolarRingsForecast {
+                     seen = seen | bit;
+                     if(count<(compare?3:GRID_LIMIT)) {
+                         _chosenKinds[count] = k;
+-                        _chosenColors[count] = markerColor(delta);
++                        _chosenWindows[count] = forecastWindow(delta);
+                         _chosenMarks[count] = (flags&(bit<<MARK_SHIFT))!=0;
+                     }
+                     count += 1;
+@@ -312,20 +339,20 @@ module SolarRingsForecast {
+             for(var i=1;i<selected;i++) {
+                 if(_chosenMarks[i]) { continue; }
+                 var j=i;
+-                while(j>0 && _chosenColors[j-1]==_chosenColors[j] && _chosenMarks[j-1]) {
++                while(j>0 && _chosenWindows[j-1]==_chosenWindows[j] && _chosenMarks[j-1]) {
+                     var kind=_chosenKinds[j-1];
+                     _chosenKinds[j-1]=_chosenKinds[j]; _chosenKinds[j]=kind;
+                     _chosenMarks[j-1]=false; _chosenMarks[j]=true;
+                     j--;
+                 }
+             }
+-            drawOrderedForecast(dc,_chosenKinds,_chosenColors,_chosenMarks,count);
++            drawOrderedForecast(dc,_chosenKinds,_chosenWindows,_chosenMarks,count);
+             return true;
+         }
+         var visible = count>3 ? 3 : count;
+         var x = COMPARE_X;
+         for (var i=0; i<visible; i++) {
+-            drawCompareForecast(dc,MASKS[_chosenKinds[i]],x,COMPARE_GARMIN_Y,COMPARE_GARMIN_H,_chosenColors[i],_chosenMarks[i]);
++            drawCompareForecast(dc,MASKS[_chosenKinds[i]],x,COMPARE_GARMIN_Y,COMPARE_GARMIN_H,markerColorForWindow(_chosenWindows[i]),_chosenMarks[i]);
+             x+=COMPARE_STEP;
+         }
+         if(count>3) { drawMore(dc,COMPARE_GARMIN_Y); }
+diff --git a/solar/source/SolarRingsIcon.mc b/solar/source/SolarRingsIcon.mc
+index 2ff255c..933604c 100644
+--- a/solar/source/SolarRingsIcon.mc
++++ b/solar/source/SolarRingsIcon.mc
+@@ -26,6 +26,7 @@ module SolarRingsIcon {
+     var _lastCompared=0;
+     var _kinds=[0,0,0,0,0,0];
+     var _colors=[0,0,0,0,0,0];
++    var _windows=[0,0,0,0,0,0];
+     var _hints=[false,false,false,false,false,false];
+ 
+     function reset() { _id=null; _next=0; _last=0; _packet=null; _lastCompared=0; }
+@@ -134,6 +135,7 @@ module SolarRingsIcon {
+                         _kinds[count]=GLYPH_KINDS[k];
+                         _colors[count]=_packet[6]?SolarRingsForecast.markerColor(delta):
+                             (delta<=3600?0xFF0000:delta<=7200?0x00FFFF:0x55FF00);
++                        if(singleOw) { _windows[count]=SolarRingsForecast.forecastWindow(delta); }
+                         _hints[count]=(mask&(bit<<8))!=0;
+                     }
+                     count+=1;
+@@ -148,7 +150,7 @@ module SolarRingsIcon {
+             SolarRingsForecast.poll(now);
+         }
+         if(singleOw) {
+-            SolarRingsForecast.drawOrderedForecast(dc,_kinds,_colors,_hints,count);
++            SolarRingsForecast.drawOrderedForecast(dc,_kinds,_windows,_hints,count);
+             return true;
+         }
+         var top=SolarRingsForecast.COMPARE_ICON_Y;
+@@ -185,14 +187,14 @@ module SolarRingsIcon {
+                     var marked=bit==64 || ((bit==1 || bit==8192)?(mask&256)!=0:bit==2 && (mask&512)!=0);
+                     if((j<3?0:marked?2:1)!=pass) { continue; }
+                     _kinds[used]=kinds[j];
+-                    _colors[used]=SolarRingsForecast.markerColor(delta);
++                    _windows[used]=SolarRingsForecast.forecastWindow(delta);
+                     _hints[used]=marked;
+                     seen=seen|bit;
+                     used++;
+                 }
+             }
+         }
+-        SolarRingsForecast.drawOrderedForecast(dc,_kinds,_colors,_hints,used);
++        SolarRingsForecast.drawOrderedForecast(dc,_kinds,_windows,_hints,used);
+         return true;
+     }
+ 
+diff --git a/solar/tests_provider/test_forecast32710.py b/solar/tests_provider/test_forecast32710.py
+index e9f3615..045eeff 100644
+--- a/solar/tests_provider/test_forecast32710.py
++++ b/solar/tests_provider/test_forecast32710.py
+@@ -21,8 +21,8 @@ const Gfx={COLOR_TRANSPARENT:-1};
+ let windLimit=39, visibility=1023;
+ let rainOverride=null,snowOverride=null,allowMissing=true;
+ const SolarForecastPrefs={wind:()=>windLimit,mask:()=>visibility,refresh:()=>{},rain:m=>rainOverride??m,snow:m=>snowOverride??m,missing:()=>allowMissing};
+-let data=[],calls=0, mode=0;
+-const App={Properties:{getValue:k=>k==="gwConfidenceV32722"?mode:true}};
++let data=[],calls=0, mode=0, colors={}, paletteReads=0;
++const App={Properties:{getValue:k=>k.startsWith("forecastColor")?(paletteReads++,colors[k]):k==="gwConfidenceV32722"?mode:true}};
+ const Lang={Number:{[Symbol.hasInstance]:Number.isInteger},Float:{[Symbol.hasInstance]:Number.isFinite},Double:{[Symbol.hasInstance]:Number.isFinite}};
+ Weather.getHourlyForecast=()=>{calls++;return data;};
+ function srSetting(k,d) { return d; }
+@@ -34,7 +34,7 @@ function sample(delta, code, wind=null, temp=null, chance=80) {
+ function draw(now,compare=false) {
+  const events=[]; captured=[];
+  const visible=render({setColor:(...a)=>events.push(['color',...a]),fillRectangle:(...a)=>events.push(['rect',...a])}, b+now,compare);
+- return {events,visible,calls,kinds: captured.slice(),colors:_chosenColors.slice()};
++ return {events,visible,calls,kinds: captured.slice(),windows:_chosenWindows.slice()};
+ }
+ function run(arr,now,compare=false) {reset();calls=0;data=arr;return draw(now,compare);}
+ '''+'const WindRule=(()=>{'+W+'return {garmin};})();\n'+js+'''
+@@ -116,6 +116,14 @@ allowMissing=true; mode=40;
+ ans.tileColors=run([sample(1800,'WINTRY_MIX',null,null,0),sample(5400,'SNOW',null,null,0),sample(9000,'RAIN',null,null,0)],0,true);
+ rainOverride=40; snowOverride=80;
+ ans.independent=[flagsFor(Weather.CONDITION_RAIN,null,60,70,true),flagsFor(Weather.CONDITION_SNOW,null,60,70,true)];
++const k1="forecastColor1hV32739",k2="forecastColor2hV32739",k3="forecastColor3hV32739";
++colors={[k1]:44,[k2]:0,[k3]:63}; paletteReads=0; reset();
++ans.paletteAlphabet=Array.from({length:64},(_,i)=>paletteColor(i,999));
++ans.paletteDefaults=[markerColor(3600),markerColor(3601),markerColor(7201),paletteReads];
++colors={[k1]:-4,[k2]:null,[k3]:100};
++ans.paletteCache=[markerColor(3600),markerColor(3601),markerColor(7201),paletteReads];
++reset();
++ans.paletteFallback=[markerColor(3600),markerColor(3601),markerColor(7201),paletteReads];
+ console.log(JSON.stringify(ans));
+ '''
+         cls.a=json.loads(subprocess.check_output(['node','-'],input=script,text=True))
+@@ -162,6 +170,13 @@ console.log(JSON.stringify(ans));
+         colors=[e for e in r['multiple']['events'] if e[0]=='color']
+         self.assertEqual(colors,[['color',0xFF0000,-1],['color',0xffffff,-1],['color',0xFF0000,-1]])
+ 
++    def test_palette_values_and_settings_reload(self):
++        want=[r*85*65536+g*85*256+b*85 for r in range(4) for g in range(4) for b in range(4)]
++        self.assertEqual(self.a['paletteAlphabet'],want)
++        self.assertEqual(self.a['paletteDefaults'],[0xaaff00,0,0xffffff,3])
++        self.assertEqual(self.a['paletteCache'],[0xaaff00,0,0xffffff,3])
++        self.assertEqual(self.a['paletteFallback'],[0xff0000,0x5555ff,0xffffff,6])
++
+     def test_intervals_colors_and_cache(self):
+         for v,c in zip(self.a['edges'],[0xFF0000,0xFF0000,0x5555FF,0x5555FF,0xFFFFFF,0xFFFFFF,None]):
+             self.assertEqual(v['events'][0][1] if v['visible'] else None,c)
+diff --git a/solar/tests_provider/test_icon_face.py b/solar/tests_provider/test_icon_face.py
+index 5cdbedf..87c0b9b 100644
+--- a/solar/tests_provider/test_icon_face.py
++++ b/solar/tests_provider/test_icon_face.py
+@@ -28,12 +28,14 @@ let item={complicationId:2,longLabel:'Solar Rings ICON Weather',value:null}, loc
+ const Ciq={getComplications:()=>{let a=item;return {next:()=>{const v=a;a=null;return v;}};},getComplication:()=>item};
+ const nx=Array.from({length:11},(_,i)=>i);
+ const GRID_LIMIT=6, GRID_UPPER=128, GRID_LOWER=145, SINGLE_Y=129, COMPARE_X=212, COMPARE_STEP=19, MASKS=nx;
++let activeColors=[0xff0000,0x5555ff,0xffffff];
++const markerColorForWindow=w=>activeColors[w];
+ const drawGridForecast=(_d,k,x,y,c,m)=>result.push(["grid",k,x,y,c,m]);
+ const drawSingleForecast=(_d,k,x,y,c,m)=>result.push(["single",k,x,y,c,m]);
+ const result=[];
+ const SolarRingsForecast={
+  poll:()=>localPolls++,
+- GRID_LIMIT,drawOrderedForecast, COMPARE_X:212,COMPARE_STEP:19,COMPARE_ICON_Y:128,COMPARE_ICON_H:15,COMPARE_GARMIN_Y:147,
++ GRID_LIMIT,drawOrderedForecast,forecastWindow:d=>d<=3600?0:d<=7200?1:2, COMPARE_X:212,COMPARE_STEP:19,COMPARE_ICON_Y:128,COMPARE_ICON_H:15,COMPARE_GARMIN_Y:147,
+  drawCompareForecast,
+  drawGlyph:(_d,kind,x,y,w,h)=>result.push(['weather',kind,x,y,w,h]),MASKS:nx,
+  drawMore:(_d,y)=>result.push(['more',268,y]),
+@@ -88,7 +90,9 @@ const orderedSix=runPro([128|8|4,128|64|2,128|32|1024,0,0,0]);
+ const earlierUncertain=runPro([128,128|64,128|1,0,0,0]);
+ const dedup=runPro([128|1|256,128|1,128|1,0,0,0]);
+ const overflowGrid=runPro([128|8|32|2|4,128|1|64,128|2048,0,0,0]);
+-console.log(JSON.stringify({orderedSix,earlierUncertain,dedup,overflowGrid,proMode,proOps,partialMode,partialOps,owTiles,ow,owTag,owLastFresh,owExpiredCached,owExpiredDecoded,falseOwAge,owBadHint,owRawEnd,icon,iconTag,possibility,missedHour,incompatible,corrupt,first,steady,moved,absent,shifted,rolled,stale,clockBack,dry,gap,invalid,overflow,wintry,hailNoRain}));
++activeColors=[0xaaff00,0xaaff00,0xaaff00];
++const equalColors=runPro([128|8,128|2,128|4,0,0,0]);
++console.log(JSON.stringify({equalColors,orderedSix,earlierUncertain,dedup,overflowGrid,proMode,proOps,partialMode,partialOps,owTiles,ow,owTag,owLastFresh,owExpiredCached,owExpiredDecoded,falseOwAge,owBadHint,owRawEnd,icon,iconTag,possibility,missedHour,incompatible,corrupt,first,steady,moved,absent,shifted,rolled,stale,clockBack,dry,gap,invalid,overflow,wintry,hailNoRain}));
+ '''
+         cls.r=json.loads(subprocess.check_output(['node','-'],input=js,text=True))
+ 
+@@ -113,6 +117,11 @@ console.log(JSON.stringify({orderedSix,earlierUncertain,dedup,overflowGrid,proMo
+             ['single',7,231,129,0xffffff,False],
+         ])
+         self.assertEqual(self.r['dedup'],[['single',7,212,129,0xff0000,True]])
++        self.assertEqual(self.r['equalColors'],[
++            ['single',0,212,129,0xaaff00,False],
++            ['single',6,231,129,0xaaff00,False],
++            ['single',4,250,129,0xaaff00,False],
++        ])
+         self.assertEqual(len(self.r['overflowGrid']),6)
+         self.assertNotIn(0xffffff,[x[-2] for x in self.r['overflowGrid']])
+ 
+diff --git a/solar/tests_provider/test_forecast_palette.py b/solar/tests_provider/test_forecast_palette.py
+new file mode 100644
+index 0000000..5846fd2
+--- /dev/null
++++ b/solar/tests_provider/test_forecast_palette.py
+@@ -0,0 +1,28 @@
++from pathlib import Path
++import unittest, re
++from xml.etree import ElementTree as E
++
++R=Path(__file__).resolve().parents[1]
++class ForecastPalette(unittest.TestCase):
++    def test_all_colors_per_window_with_original_defaults(self):
++        settings=E.parse(R/'resources/settings/settings.xml')
++        props=E.parse(R/'resources/settings/properties.xml')
++        labels=E.parse(R/'resources/forecast_palette_strings.xml')
++        source=(R/'source/SolarRingsForecast.mc').read_text()
++        expected={f'{r*85:02X}{g*85:02X}{b*85:02X}' for r in range(4) for g in range(4) for b in range(4)}
++        for w,default in enumerate((48,23,63),1):
++            ident=f'forecastColor{w}hV32739'
++            picks=settings.findall(f"./setting[@propertyKey='@Properties.{ident}']/settingConfig/listEntry")
++            self.assertEqual(len(picks),64)
++            self.assertEqual({int(p.get('value')) for p in picks},set(range(64)))
++            values=set()
++            for item in picks:
++                text=labels.find(f"./string[@id='{item.text.split('.')[-1]}']").text
++                idx=int(item.get('value'))
++                actual=re.search(r'#([A-F0-9]{6})',text)[1]
++                want=f'{(idx>>4)*85:02X}{((idx>>2)&3)*85:02X}{(idx&3)*85:02X}'
++                self.assertEqual(actual,want)
++                values.add(actual)
++            self.assertEqual(values,expected)
++            self.assertEqual(props.find(f"./property[@id='{ident}']").text,str(default))
++            self.assertIn(f'App.Properties.getValue("{ident}")',source)
+diff --git a/solar/tests_provider/test_v32690_layout.py b/solar/tests_provider/test_v32690_layout.py
+index ed2b7d2..708c45f 100644
+--- a/solar/tests_provider/test_v32690_layout.py
++++ b/solar/tests_provider/test_v32690_layout.py
+@@ -14,7 +14,7 @@ class Solar90Layout(unittest.TestCase):
+     def test_identity(self):
+         x=ET.fromstring(MANIFEST).find('{http://www.garmin.com/xml/connectiq}application')
+         self.assertEqual(x.attrib['id'],'D1F8E1A4B7FC45BD91E8F0A0959041BF')
+-        self.assertEqual(x.attrib['version'],'3.27.38')
++        self.assertEqual(x.attrib['version'],'3.27.39')
+         self.assertEqual(x.attrib['type'],'watchface')
+ 
+     def test_devices(self):
+diff --git a/solar/tests_provider/test_v32694_shared_stress_threshold.py b/solar/tests_provider/test_v32694_shared_stress_threshold.py
+index 1cb9625..49bc31c 100644
+--- a/solar/tests_provider/test_v32694_shared_stress_threshold.py
++++ b/solar/tests_provider/test_v32694_shared_stress_threshold.py
+@@ -55,7 +55,7 @@ class SharedStressThreshold(unittest.TestCase):
+ 
+     def test_manifest_still_watch_face_and_same_id(self):
+         m=(ROOT/'manifest.xml').read_text()
+-        self.assertIn('version="3.27.38"',m)
++        self.assertIn('version="3.27.39"',m)
+         self.assertIn('D1F8E1A4B7FC45BD91E8F0A0959041BF',m)
+         self.assertIn('type="watchface"',m)
+         ET.parse(ROOT/'manifest.xml')
+diff --git a/alerts/tests/test_openweather.cjs b/alerts/tests/test_openweather.cjs
+index 0514e9e..ccf8f0a 100644
+--- a/alerts/tests/test_openweather.cjs
++++ b/alerts/tests/test_openweather.cjs
+@@ -386,9 +386,9 @@ assert.equal(A(804,{pop:.54})&64,0);
+ properties.delete("wfShowRainV135");
+ const drawn=[];
+ if(Face) {
+-    const Forecast={GRID_LIMIT:6,markerColor:d=>d<=3600?"red":d<=7200?"blue":"white",
+-        drawOrderedForecast:(dc,kinds,colors,marks,count)=>{
+-            for(let i=0;i<count;i++) drawn.push([kinds[i],colors[i],marks[i]]);
++    const Forecast={GRID_LIMIT:6,forecastWindow:d=>d<=3600?0:d<=7200?1:2,
++        drawOrderedForecast:(dc,kinds,windows,marks,count)=>{
++            for(let i=0;i<count;i++) drawn.push([kinds[i],["red","blue","white"][windows[i]],marks[i]]);
+         }};
+     const Painter=load(facePath,"SolarRingsIcon","decode,drawPro",{Lang,Gfx:{},Ciq:{},SolarRingsForecast:Forecast});
+     Painter.drawPro({},now,Painter.decode(observed[0],now));
