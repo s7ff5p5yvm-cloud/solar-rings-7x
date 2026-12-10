@@ -8,7 +8,7 @@ on:
       - '.github/workflows/build-garmin.yml'
       - 'SolarForecastUnderline_v32731.patch'
       - 'SolarForecastSpacing_v32732.patch'
-      - 'SolarWeatherProvider_v32733_139.patch'
+      - 'SolarWeatherProvider_v32733_139_Release.patch'
 permissions:
   contents: read
 jobs:
@@ -43,8 +43,8 @@ jobs:
           (cd build && patch --batch -p1 < ../SolarForecastUnderline_v32731.patch)
           echo '3662dcfa00adfe3baa7a4c19b91a9107f1403c8ae5875c15d6aad946cf2f88e6  SolarForecastSpacing_v32732.patch' | sha256sum -c
           (cd build && patch --batch -p1 < ../SolarForecastSpacing_v32732.patch)
-          echo '155a11c396635164a7cdcc0c539ae043aec33265ffefa295ab2e98220f2edb5d  SolarWeatherProvider_v32733_139.patch' | sha256sum -c
-          (cd build && patch --batch -p1 < ../SolarWeatherProvider_v32733_139.patch)
+          echo '668212b0e5c59470061580b44ae00d2e580fc613c70593610cbabd5e4a5bd7b8  SolarWeatherProvider_v32733_139_Release.patch' | sha256sum -c
+          (cd build && patch --batch -p1 < ../SolarWeatherProvider_v32733_139_Release.patch)
           (cd build/solar && python3 -m unittest discover -s tests_provider -p 'test_*.py' -v)
           test -s build/solar/source/SolarRingsIcon.mc
           (cd build/alerts && python3 -m unittest discover -s tests -p 'test_*.py' -v && node tests/test_icon.cjs && node tests/test_details.cjs && node tests/test_openweather.cjs)
