@@ -1,0 +1,137 @@
+--- a/alerts/manifest.xml
++++ b/alerts/manifest.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="UTF-8"?>
+ <iq:manifest xmlns:iq="http://www.garmin.com/xml/connectiq" version="3">
+-  <iq:application id="25FF4104A5F7475780B7E767B391F23D" type="watch-app" entry="ImgwApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.3.11" minSdkVersion="5.0.0">
++  <iq:application id="25FF4104A5F7475780B7E767B391F23D" type="watch-app" entry="ImgwApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.3.12" minSdkVersion="5.0.0">
+     <iq:products><iq:product id="fenix7xpro"/><iq:product id="fenix7xpronowifi"/></iq:products>
+     <iq:permissions><iq:uses-permission id="Communications"/><iq:uses-permission id="Background"/><iq:uses-permission id="ComplicationPublisher"/><iq:uses-permission id="Positioning"/></iq:permissions>
+     <iq:languages><iq:language>pol</iq:language><iq:language>eng</iq:language></iq:languages>
+--- a/alerts/resources/strings.xml
++++ b/alerts/resources/strings.xml
+@@ -54,7 +54,7 @@
+   <string id="wfGustV13575">75 km/h</string>
+   <string id="wfGustV13590">90 km/h</string>
+   <string id="wfRainV135Title">Deszcz OW: minimum na godzinę</string>
+-  <string id="wfRainV1350">Według filtra opadu</string>
++  <string id="wfRainV1350">Bez minimum (powyżej 0)</string>
+   <string id="wfRainV1351">0,1 mm/h</string>
+   <string id="wfRainV1352">0,2 mm/h</string>
+   <string id="wfRainV1355">0,5 mm/h</string>
+@@ -62,7 +62,7 @@
+   <string id="wfRainV13520">2,0 mm/h</string>
+   <string id="wfRainV13530">3,0 mm/h</string>
+   <string id="wfSnowV135Title">Śnieg OW: minimum wody na godzinę</string>
+-  <string id="wfSnowV1350">Według filtra opadu</string>
++  <string id="wfSnowV1350">Bez minimum (powyżej 0)</string>
+   <string id="wfSnowV1351">0,1 mm/h</string>
+   <string id="wfSnowV1352">0,2 mm/h</string>
+   <string id="wfSnowV1355">0,5 mm/h</string>
+@@ -105,7 +105,7 @@
+   <string id="wfGarminSnowChanceV13690">90%</string>
+   <string id="wfGarminMissingV136Title">Garmin: opad bez podanej szansy</string>
+   <string id="wfOWRainChanceV136Title">OW: minimalna szansa deszczu</string>
+-  <string id="wfOWRainChanceV136Legacy">Automatycznie (70%)</string>
++  <string id="wfOWRainChanceV136Legacy">Auto: możliwy 30%, prawdopodobny 60%</string>
+   <string id="wfOWRainChanceV1360">Bez progu procentowego</string>
+   <string id="wfOWRainChanceV13620">20%</string>
+   <string id="wfOWRainChanceV13630">30%</string>
+@@ -116,7 +116,7 @@
+   <string id="wfOWRainChanceV13680">80%</string>
+   <string id="wfOWRainChanceV13690">90%</string>
+   <string id="wfOWSnowChanceV136Title">OW: minimalna szansa śniegu</string>
+-  <string id="wfOWSnowChanceV136Legacy">Automatycznie (70%)</string>
++  <string id="wfOWSnowChanceV136Legacy">Auto: możliwy 30%, prawdopodobny 60%</string>
+   <string id="wfOWSnowChanceV1360">Bez progu procentowego</string>
+   <string id="wfOWSnowChanceV13620">20%</string>
+   <string id="wfOWSnowChanceV13630">30%</string>
+--- a/alerts/source/ForecastDetails.mc
++++ b/alerts/source/ForecastDetails.mc
+@@ -310,7 +310,7 @@
+             if(mask==0) { rows=["Brak ikon po filtrze"]; }
+             var m=_metrics[_hour];
+             if((mask&6144)!=0) {
+-                rows.add(_ow?((mask&8192)!=0?"Mocny opad: niższa szansa":m==null?"Kreska: niepewny opad":m[0]==0?"Kod opadu mimo 0%":"Kreska: brak procentu"):"Kropka: niższa szansa");
++                rows.add(_ow?((mask&8192)!=0?"Mocny opad: niższa szansa":m==null?"Kreska: niepewny opad":m[0]==0?"Kod opadu mimo 0%":m[0]<60?"Możliwy opad":"Kreska: brak procentu"):"Kropka: niższa szansa");
+             }
+             if(m!=null) {
+                 if(_ow && m.size()>=6) {
+--- a/alerts/source/OwHazards.mc
++++ b/alerts/source/OwHazards.mc
+@@ -12,14 +12,16 @@
+     const MIX=8192;
+     const DIAG_SHIFT=14;
+     const MISSING=3843;
++    const POSSIBLE=30;
++    const LIKELY=60;
+     function water(amount,hasCode,prob,level,configured,allowMissing,heavyFloor) {
+         if(amount!=null && amount<=0) { return [false,false,2]; }
+-        var floor=configured>0?configured/10.0:(level>=70?0.2:(level>0?0.1:0.0));
++        var floor=configured>0?configured/10.0:0.0;
+         if(amount!=null && amount+0.000001<floor) { return [false,false,2]; }
+         if(!hasCode && amount==null) { return [false,false,3]; }
+         if(prob==null) { return [allowMissing,allowMissing,4]; }
+-        if(prob==0 && hasCode) { return [true,true,4]; }
+-        if(prob>=level) { return [true,false,0]; }
++        if(prob==0) { return [allowMissing && hasCode,allowMissing && hasCode,4]; }
++        if(prob+0.00001>=level) { return [true,prob+0.00001<LIKELY,0]; }
+         if(prob>=50 && amount!=null && amount>=heavyFloor) { return [true,true,5]; }
+         return [false,false,1];
+     }
+@@ -82,7 +84,7 @@
+         var first=(now/3600).toNumber()*3600+3600;
+         var slots=[0,0,0,0,0,0], used=[false,false,false,false,false,false];
+         var metric=["","","","","","","",""], winds=["","","","","","","",""];
+-        var prefs=ForecastPrefs.read(), mode=70, risk=IconFeed.riskIcons();
++        var prefs=ForecastPrefs.read(), mode=POSSIBLE, risk=IconFeed.riskIcons();
+         for(var i=0;i<ts.size();i++) {
+             var row=ts[i];
+             if(!(row instanceof Lang.Dictionary)) { continue; }
+--- a/alerts/tests/test_openweather.cjs
++++ b/alerts/tests/test_openweather.cjs
+@@ -304,7 +304,7 @@
+ assert.equal(H(804,{pop:.8})>>14,3);
+ assert.equal(H(502,{pop:.35,rain:{"1h":5}})&1,0);
+ assert((H(502,{pop:.50001,rain:{"1h":2}})&4353)===4353);
+-assert.equal(H(500,{pop:.8,rain:{"1h":.19}})>>14,2);
++assert(H(500,{pop:.8,rain:{"1h":.19}})&1);
+ assert(H(500,{pop:.7,rain:{"1h":.2}})&1);
+ assert(H(500,{pop:.4,rain:{"1h":.1}},40)&1);
+ assert((H(601,{pop:0})&514)===514);
+@@ -339,3 +339,35 @@
+     assert.equal(Face.decode(packPro[0],now+3600),null);
+ }
+ console.log("OW professional: catalog, thresholds, missing amounts, multiple hazards, reasons, packet, current compatibility");
++
++// The auto profile encodes each hour independently without replacing the existing face.
++const drizzle=(p,a)=>({pop:p,rain:{"1h":a}});
++const watchPack=Hazards.encode({data:[row(0,300,drizzle(.30,.05)),row(1,600,{pop:.59,snow:{"1h":.1}}),row(2,500,drizzle(.60,.05))]},professionalJob,now);
++assert.deepEqual(Details.icon(watchPack[0],now,professionalJob),[1|2048,2|4096,1]);
++if(Face) assert.deepEqual(Face.decode(watchPack[0],now)[4].slice(0,3),[128|1|256,128|2|512,128|1]);
++const A=(id,other)=>H(id,other,30);
++assert.equal(A(300,drizzle(.299,.05))&1,0);
++assert.equal(A(300,drizzle(.30,0))&1,0);
++assert.equal(A(300,drizzle(.599,.05))&(1|256),1|256);
++assert.equal(A(300,drizzle(.60,.05))&(1|256),1);
++assert.equal(A(800,{pop:.95})&3,0);
++assert.equal(A(300,{pop:.30})&(1|256),1|256);
++assert.equal(A(300,{pop:0})&(1|256),1|256);
++assert.equal(A(211,{pop:.05})&8,8);
++assert.equal(A(511,{pop:.05})&32,32);
++assert.equal(A(800,{pop:0,wind_gust:50/3.6})&4,4);
++properties.set("wfOWMissingV136",false);
++assert.equal(A(300,{pop:null})&1,0);
++assert.equal(A(300,{pop:0})&1,0);
++assert.equal(A(300,drizzle(.30,.05))&1,1);
++properties.delete("wfOWMissingV136");
++properties.set("wfRainV135",2);
++assert.equal(A(300,drizzle(.60,.19))&1,0);
++assert.equal(A(300,drizzle(.60,.20))&1,1);
++properties.delete("wfRainV135");
++properties.set("wfOWRainChanceV136",40);
++assert.equal(A(300,drizzle(.35,.25))&1,0);
++assert.equal(A(300,drizzle(.40,.25))&(1|256),1|256);
++assert.equal(A(300,drizzle(.70,.25))&(1|256),1);
++properties.delete("wfOWRainChanceV136");
++console.log("OW 30/60: exact boundaries, drizzle, overrides, and compatible face decoding");
