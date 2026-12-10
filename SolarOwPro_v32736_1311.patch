@@ -1,0 +1,497 @@
+--- a/solar/manifest.xml
++++ b/solar/manifest.xml
+@@ -6,7 +6,7 @@
+         entry="SolarRings7XApp"
+         name="@Strings.AppName"
+         launcherIcon="@Drawables.LauncherIcon"
+-        version="3.27.35"
++        version="3.27.36"
+         minSdkVersion="5.0.0">
+         <iq:products>
+             <iq:product id="fenix7xpro"/>
+--- a/solar/source/SolarRingsIcon.mc
++++ b/solar/source/SolarRingsIcon.mc
+@@ -41,7 +41,9 @@
+ 
+     function decode(s,now) {
+         if(!(s instanceof Lang.String) || s.length()!=31) { return null; }
+-        var prefix=s.substring(0,1), ow=prefix.equals("O");
++        var prefix=s.substring(0,1);
++        if(prefix.equals("P")) { return decodePro(s,now); }
++        var ow=prefix.equals("O");
+         var extended=ow || prefix.equals("J");
+         if(!extended && !prefix.equals("I")) { return null; }
+         var lat=base62(s,1,3), lon=base62(s,4,3);
+@@ -62,9 +64,20 @@
+                 masks[i]=128|CATEGORIES[v&15]|((v&16)!=0?4:0)|(hint<<8);
+             }
+         }
+-        return [lat,lon,issued,end,masks,model,ow];
+-    }
+-
++        return [lat,lon,issued,end,masks,model,ow,false];
++    }
++
++    function decodePro(s,now) {
++        var lat=base62(s,1,3), lon=base62(s,4,3), issued=base62(s,7,6);
++        if(lat==null || lon==null || issued==null || lat>18000 || lon>36000 || !fresh(issued,now,true)) { return null; }
++        var masks=[0,0,0,0,0,0,0,0];
++        for(var i=0;i<6;i++) {
++            var v=base62(s,13+i*3,3);
++            if(v==null || (v!=0 && ((v&128)==0 || (v>>14)>6))) { return null; }
++            masks[i]=v;
++        }
++        return [lat,lon,issued,(issued/3600).toNumber()*3600+3600,masks,0,true,true];
++    }
+     function fresh(issued,now,ow) {
+         return issued<=now && now-issued<(ow ? OW_MAX_AGE : MAX_AGE);
+     }
+@@ -105,6 +118,7 @@
+         var p=w.observationLocationPosition.toDegrees();
+         if((p[0]*100).toNumber()+9000!=_packet[0] || (p[1]*100).toNumber()+18000!=_packet[1]) { return false; }
+ 
++        if(_packet[7]) { return drawPro(dc,now,_packet); }
+         var count=0, seen=0, validCount=0;
+         for(var i=0;i<8;i++) {
+             var delta=_packet[3]+i*3600-now;
+@@ -155,6 +169,38 @@
+         return true;
+     }
+ 
++    function drawPro(dc,now,packet) {
++        var bits=[2048,32,8,2,8192,4,1,16,1024], kinds=[3,1,0,6,5,4,7,8,9];
++        var used=0, seen=0, top=129;
++        // First reserve slots for tornado, freezing rain and thunder.
++        // Then show confirmed signals before ambiguous precipitation.
++        for(var pass=0;pass<3 && used<3;pass++) {
++            for(var i=0;i<6 && used<3;i++) {
++                var delta=packet[3]+i*3600-now, mask=packet[4][i];
++                if(delta<=0 || delta>10800 || (mask&128)==0) { continue; }
++                for(var j=0;j<bits.size() && used<3;j++) {
++                    var bit=bits[j];
++                    if((seen&bit)!=0 || (mask&bit)==0) { continue; }
++                    var marked=(bit==1 || bit==8192)?(mask&256)!=0:bit==2 && (mask&512)!=0;
++                    if((j<3?0:marked?2:1)!=pass) { continue; }
++                    // Select the nearest occurrence of a phenomenon even if
++                    // a later hour supports it with better evidence.
++                    var earlier=false;
++                    for(var k=0;k<i;k++) {
++                        var d=packet[3]+k*3600-now;
++                        if(d>0 && (packet[4][k]&bit)!=0) { earlier=true; }
++                    }
++                    if(earlier) { continue; }
++                    SolarRingsForecast.drawSingleForecast(dc,SolarRingsForecast.MASKS[kinds[j]],
++                        SolarRingsForecast.COMPARE_X+used*SolarRingsForecast.COMPARE_STEP,top,SolarRingsForecast.markerColor(delta),marked);
++                    seen=seen|bit;
++                    used++;
++                }
++            }
++        }
++        return true;
++    }
++
+     function modelAge(now) {
+         if(_packet==null || !fresh(_packet[2],now,_packet[6])) { return null; }
+         // OpenWeather One Call does not publish an initialization timestamp.
+--- a/solar/tests_provider/test_icon_face.py
++++ b/solar/tests_provider/test_icon_face.py
+@@ -35,6 +35,7 @@
+  drawMore:(_d,y)=>result.push(['more',268,y]),
+  drawReadableAge:(_d,value,_c,x,y)=>result.push(['age',value,x,y]),
+  markerColor:d=>d<=3600?0xff0000:(d<=7200?0x55ff00:0xffffff),
++ drawSingleForecast:(_d,kind,x,y,c,m)=>result.push(["single",kind,x,y,c,m]),
+  drawUncertainForecast:(_d,kind,x,y,c)=>result.push(['underline',kind,x,y,c]),
+ };
+ const dc={setColor:(...a)=>result.push(['color',...a]),fillRectangle:(...a)=>result.push(['rect',...a])};
+@@ -65,9 +66,27 @@
+ item.value='J'+pack(b+3500,2,[4,1,1,1,1,1,1,1],7100).slice(1);const icon=frame(b+3620);
+ result.length=0;drawAgeStack(dc,b+3620,5,0x444444);const iconTag=result.slice();
+ item.value='O'+pack(b+3500,9,[2,3,17,1,1,1,1,1],0).slice(1);const owTiles=frame(b+3550);
+-console.log(JSON.stringify({owTiles,ow,owTag,owLastFresh,owExpiredCached,owExpiredDecoded,falseOwAge,owBadHint,owRawEnd,icon,iconTag,possibility,missedHour,incompatible,corrupt,first,steady,moved,absent,shifted,rolled,stale,clockBack,dry,gap,invalid,overflow,wintry,hailNoRain}));
++const prof='P'+enc(lat,3)+enc(lon,3)+enc(b+3500,6)+[128|1|256|2|8,128|32,128|4,0,0,0].map(x=>enc(x,3)).join('');
++item.value=prof; result.length=0; reset();
++const proMode=renderSelectedOw(dc,b+3550,{observationTime:{value:()=>b+3500},observationLocationPosition:{toDegrees:()=>place}});
++const proOps=result.slice();
++item.value='P'+enc(lat,3)+enc(lon,3)+enc(b+3500,6)+[128|1|256,0,0,0,0,0].map(x=>enc(x,3)).join('');
++result.length=0;reset();
++const partialMode=renderSelectedOw(dc,b+3550,{observationTime:{value:()=>b+3500},observationLocationPosition:{toDegrees:()=>place}});
++const partialOps=result.slice();
++console.log(JSON.stringify({proMode,proOps,partialMode,partialOps,owTiles,ow,owTag,owLastFresh,owExpiredCached,owExpiredDecoded,falseOwAge,owBadHint,owRawEnd,icon,iconTag,possibility,missedHour,incompatible,corrupt,first,steady,moved,absent,shifted,rolled,stale,clockBack,dry,gap,invalid,overflow,wintry,hailNoRain}));
+ '''
+         cls.r=json.loads(subprocess.check_output(['node','-'],input=js,text=True))
++
++    def test_independent_hazards_ranked_in_single_row(self):
++        self.assertTrue(self.r['proMode'])
++        self.assertEqual(self.r['proOps'],[
++            ['single',0,212,129,0xff0000,False],
++            ['single',1,231,129,0x55ff00,False],
++            ['single',6,250,129,0xff0000,False],
++        ])
++        self.assertTrue(self.r['partialMode'])
++        self.assertEqual(self.r['partialOps'],[['single',7,212,129,0xff0000,True]])
+ 
+     def test_expanded_events_and_published_model_age(self):
+         r=self.r
+--- a/solar/tests_provider/test_v32690_layout.py
++++ b/solar/tests_provider/test_v32690_layout.py
+@@ -14,7 +14,7 @@
+     def test_identity(self):
+         x=ET.fromstring(MANIFEST).find('{http://www.garmin.com/xml/connectiq}application')
+         self.assertEqual(x.attrib['id'],'D1F8E1A4B7FC45BD91E8F0A0959041BF')
+-        self.assertEqual(x.attrib['version'],'3.27.35')
++        self.assertEqual(x.attrib['version'],'3.27.36')
+         self.assertEqual(x.attrib['type'],'watchface')
+ 
+     def test_devices(self):
+--- a/solar/tests_provider/test_v32694_shared_stress_threshold.py
++++ b/solar/tests_provider/test_v32694_shared_stress_threshold.py
+@@ -55,7 +55,7 @@
+ 
+     def test_manifest_still_watch_face_and_same_id(self):
+         m=(ROOT/'manifest.xml').read_text()
+-        self.assertIn('version="3.27.35"',m)
++        self.assertIn('version="3.27.36"',m)
+         self.assertIn('D1F8E1A4B7FC45BD91E8F0A0959041BF',m)
+         self.assertIn('type="watchface"',m)
+         ET.parse(ROOT/'manifest.xml')
+--- a/alerts/manifest.xml
++++ b/alerts/manifest.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="UTF-8"?>
+ <iq:manifest xmlns:iq="http://www.garmin.com/xml/connectiq" version="3">
+-  <iq:application id="25FF4104A5F7475780B7E767B391F23D" type="watch-app" entry="ImgwApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.3.10" minSdkVersion="5.0.0">
++  <iq:application id="25FF4104A5F7475780B7E767B391F23D" type="watch-app" entry="ImgwApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.3.11" minSdkVersion="5.0.0">
+     <iq:products><iq:product id="fenix7xpro"/><iq:product id="fenix7xpronowifi"/></iq:products>
+     <iq:permissions><iq:uses-permission id="Communications"/><iq:uses-permission id="Background"/><iq:uses-permission id="ComplicationPublisher"/><iq:uses-permission id="Positioning"/></iq:permissions>
+     <iq:languages><iq:language>pol</iq:language><iq:language>eng</iq:language></iq:languages>
+--- a/alerts/source/ForecastDetails.mc
++++ b/alerts/source/ForecastDetails.mc
+@@ -86,14 +86,27 @@
+     }
+     function packetEnd(packet,fetch) {
+         var prefix=packet.substring(0,1);
+-        return (prefix.equals("J") || prefix.equals("O")) ?
++        return (prefix.equals("J") || prefix.equals("O") || prefix.equals("P")) ?
+             (fetch==null?null:(fetch/3600).toNumber()*3600+3600) : digit(packet,13,6);
+     }
+     function icon(packet,now,place) {
+         var rows=[NODATA,NODATA,NODATA];
+         if(!(packet instanceof Lang.String) || packet.length()!=31 ||
+             place==null) { return rows; }
+-        var prefix=packet.substring(0,1), extended=prefix.equals("J") || prefix.equals("O");
++        var prefix=packet.substring(0,1);
++        if(prefix.equals("P")) {
++            for(var k=0;k<3;k++) {
++                var raw=proHour(packet,now,place,k);
++                if(raw==null) { continue; }
++                var v=raw&127;
++                if((raw&1024)!=0) { v=v|512; }
++                if((raw&2048)!=0) { v=v|256; }
++                if((raw&8192)!=0) { v=v|128; }
++                rows[k]=v|(((raw>>8)&3)<<11)|((raw&4096)!=0?8192:0);
++            }
++            return rows;
++        }
++        var extended=prefix.equals("J") || prefix.equals("O");
+         if(!extended && !prefix.equals("I")) { return rows; }
+         var lat=digit(packet,1,3), lon=digit(packet,4,3);
+         var fetch=digit(packet,7,6), end=packetEnd(packet,fetch);
+@@ -116,6 +129,15 @@
+         }
+         return rows;
+     }
++    function proHour(packet,now,place,slot) {
++        var stamp=digit(packet,7,6);
++        if(stamp==null || stamp>now || now-stamp>=3600 ||
++           digit(packet,1,3)!=place[0]+9000 || digit(packet,4,3)!=place[1]+18000) { return null; }
++        var offset=(now/3600).toNumber()-(stamp/3600).toNumber()+slot;
++        if(offset<0 || offset>=6) { return null; }
++        var raw=digit(packet,13+offset*3,3);
++        return raw!=null && (raw&128)!=0 && (raw>>14)<=6?raw:null;
++    }
+     function measures(packet,meta,now,masks) {
+         var rows=[null,null,null];
+         if(!(packet instanceof Lang.String) || !(meta instanceof Lang.String) ||
+@@ -128,9 +150,13 @@
+             var j=((d-1)/3600).toNumber(), k=12+i*6;
+             if(masks[j]==NODATA) { continue; }
+             rows[j]=[digit(meta,k,2),digit(meta,k+2,2),digit(meta,k+4,2)];
+-            if(meta.length()==100 && packet.substring(0,1).equals("O")) {
++            if(meta.length()==100 && (packet.substring(0,1).equals("O") || packet.substring(0,1).equals("P"))) {
+                 var w=60+i*5;
+                 rows[j].add(digit(meta,w,1)); rows[j].add(digit(meta,w+1,2)); rows[j].add(digit(meta,w+3,2));
++                if(packet.substring(0,1).equals("P") && i<6) {
++                    var q=digit(packet,13+i*3,3);
++                    rows[j].add(q==null?0:q>>14);
++                }
+             }
+         }
+         return rows;
+@@ -244,7 +270,7 @@
+                 _owStatus=!OpenWeatherFeed.ready()?5:place==null?6:App.Storage.getValue(OpenWeatherFeed.STATUS);
+             }
+             if(packet instanceof Lang.String && packet.length()==31 &&
+-               packet.substring(0,1).equals("O")==_ow && _owStatus!=5) {
++               (packet.substring(0,1).equals("O") || packet.substring(0,1).equals("P"))==_ow && _owStatus!=5) {
+                 _icon=ForecastRead.icon(packet,now,place);
+                 _metrics=ForecastRead.measures(packet,App.Storage.getValue(IconFeed.METRICS),now,_icon);
+                 if(_icon[0]>=0 || _icon[1]>=0 || _icon[2]>=0) { _fetched=ForecastRead.digit(packet,7,6); }
+@@ -284,10 +310,15 @@
+             if(mask==0) { rows=["Brak ikon po filtrze"]; }
+             var m=_metrics[_hour];
+             if((mask&6144)!=0) {
+-                rows.add(_ow?(m==null?"Kropka: niepewny opad":m[0]==0?"Kod opadu mimo 0%":"Kropka: brak procentu"):"Kropka: niższa szansa");
++                rows.add(_ow?((mask&8192)!=0?"Mocny opad: niższa szansa":m==null?"Kreska: niepewny opad":m[0]==0?"Kod opadu mimo 0%":"Kreska: brak procentu"):"Kropka: niższa szansa");
+             }
+             if(m!=null) {
+-                if(_ow && m.size()==6) {
++                if(_ow && m.size()>=6) {
++                    if(m.size()>6) {
++                        var why=["","Opad: poniżej progu %","Opad: za mała ilość","Opad: brak typu i ilości","Opad: brak wiarygodnego %","Mocny opad: niższa szansa","Mgła: widoczność nad progiem"];
++                        var reason=m[6];
++                        if(reason>0 && reason<why.size()) { rows.add(why[reason]); }
++                    }
+                     rows.add(m[4]!=null && m[4]<3843?"Wiatr: "+(m[4]/10.0).format("%.1f")+" km/h":"Wiatr: brak danych");
+                     rows.add(m[5]!=null && m[5]<3843?"Porywy: "+(m[5]/10.0).format("%.1f")+" km/h":"Porywy: brak danych");
+                     windLines(rows,m[3]);
+--- a/alerts/source/ImgwFeed.mc
++++ b/alerts/source/ImgwFeed.mc
+@@ -265,7 +265,7 @@
+     }
+     function onOpenWeatherForecast(code,data) {
+         var ok=false;
+-        try { ok=OpenWeatherFeed.save(code,data,_iconJob); } catch (e) { }
++        try { ok=OpenWeatherFeed.savePro(code,data,_iconJob); } catch (e) { }
+         _owForecastOk=ok;
+         data=null; // release the hourly JSON before requesting the current snapshot
+         try { if(OpenWeatherCurrent.fetch(_iconJob,method(:onOpenWeatherCurrent))) { return; } } catch (e) { }
+--- a/alerts/source/OpenWeatherCurrent.mc
++++ b/alerts/source/OpenWeatherCurrent.mc
+@@ -87,7 +87,8 @@
+         ForecastPrefs.publish(true);
+         var forecast=App.Storage.getValue(IconFeed.DETAILS);
+         if(!(forecast instanceof Lang.String) || forecast.length()!=31 ||
+-            !forecast.substring(0,7).equals("O"+packet.substring(1,7))) { forecast="X"; }
++            (!forecast.substring(0,1).equals("O") && !forecast.substring(0,1).equals("P")) ||
++            !forecast.substring(1,7).equals(packet.substring(1,7))) { forecast="X"; }
+         publish(forecast);
+         return true;
+     }
+--- a/alerts/source/OpenWeatherFeed.mc
++++ b/alerts/source/OpenWeatherFeed.mc
+@@ -189,7 +189,10 @@
+     }
+     function cachedCount(job,now) {
+         var old=App.Storage.getValue(IconFeed.DETAILS);
+-        var site="O"+ImgwBadge.base62(job[0]+9000,3)+ImgwBadge.base62(job[1]+18000,3);
++        var site=old instanceof Lang.String && old.length()==31?old.substring(0,1):"O";
++        if(!site.equals("P") && !site.equals("O")) { return 0; }
++        var pro=site.equals("P");
++        site=site+ImgwBadge.base62(job[0]+9000,3)+ImgwBadge.base62(job[1]+18000,3);
+         var oldMeta=App.Storage.getValue(IconFeed.METRICS);
+         if(!(oldMeta instanceof Lang.String) || oldMeta.length()!=100) { return 0; }
+         if(!(old instanceof Lang.String) || old.length()!=31 || !old.substring(0,7).equals(site)) { return 0; }
+@@ -202,17 +205,19 @@
+         if(previous>now || now-previous>=3600) { return 0; }
+         var offset=(now/3600).toNumber()-(previous/3600).toNumber(), count=0;
+         for(var j=offset;j<offset+3 && j<8;j++) {
+-            if(!old.substring(23+j,24+j).equals("0")) { count++; }
++            if(pro ? !old.substring(13+j*3,16+j*3).equals("000") : !old.substring(23+j,24+j).equals("0")) { count++; }
+         }
+         return count;
+     }
+-    function save(code,data,job) {
++    function save(code,data,job) { return savePacket(code,data,job,false); }
++    function savePro(code,data,job) { return savePacket(code,data,job,true); }
++    function savePacket(code,data,job,pro) {
+         if(!selected() || !ready()) { return false; }
+         if(code!=200) {
+             App.Storage.setValue(STATUS,code==401 || code==403?1:code==429?2:3);
+             return false;
+         }
+-        var now=Time.now().value(), out=encode(data,job,now);
++        var now=Time.now().value(), out=pro?OwHazards.encode(data,job,now):encode(data,job,now);
+         if(out==null) { App.Storage.setValue(STATUS,4); return false; }
+         if(out[2]<3) {
+             App.Storage.setValue(STATUS,4);
+--- /dev/null
++++ b/alerts/source/OwHazards.mc
+@@ -0,0 +1,109 @@
++using Toybox.Lang as Lang;
++
++// OW 1-hour observations. Independent phenomena, not an either/or category.
++(:background)
++module OwHazards {
++    const VALID=128;
++    const HINT_R=256;
++    const HINT_S=512;
++    const DUST=1024;
++    const EXTREME=2048;
++    const HEAVY_HINT=4096;
++    const MIX=8192;
++    const DIAG_SHIFT=14;
++    const MISSING=3843;
++    function water(amount,hasCode,prob,level,configured,allowMissing,heavyFloor) {
++        if(amount!=null && amount<=0) { return [false,false,2]; }
++        var floor=configured>0?configured/10.0:(level>=70?0.2:(level>0?0.1:0.0));
++        if(amount!=null && amount+0.000001<floor) { return [false,false,2]; }
++        if(!hasCode && amount==null) { return [false,false,3]; }
++        if(prob==null) { return [allowMissing,allowMissing,4]; }
++        if(prob==0 && hasCode) { return [true,true,4]; }
++        if(prob>=level) { return [true,false,0]; }
++        if(prob>=50 && amount!=null && amount>=heavyFloor) { return [true,true,5]; }
++        return [false,false,1];
++    }
++    function hour(row,mode,risk,prefs) {
++        var codes=0, wetStorm=false, weather=row["weather"], p=row["pop"];
++        if(!IconFeed.valid(p,1)) { p=null; }
++        var prob=p==null?null:p*100.0;
++        var rain=OpenWeatherFeed.readAmount(row,"rain"), snow=OpenWeatherFeed.readAmount(row,"snow");
++        if(weather instanceof Lang.Array) {
++            for(var i=0;i<weather.size() && i<12;i++) {
++                if(!(weather[i] instanceof Lang.Dictionary)) { continue; }
++                var id=weather[i]["id"];
++                codes=OpenWeatherFeed.masked(id,codes);
++                if(id!=null && (id==200 || id==201 || id==202 || id==230 || id==231 || id==232)) { wetStorm=true; }
++                if(id==711 || id==721 || id==731 || id==751 || id==761 || id==762) { codes=codes|512; }
++            }
++        }
++        var v=prefs[2], f=0, diagnostics=0, fog=row["visibility"];
++        var w=row["wind_speed"], g=row["wind_gust"];
++        w=IconFeed.valid(w,150)?w:null; g=IconFeed.valid(g,150)?g:null;
++        var wind=(v&128)==0?0:WindRule.reasons(w,g,risk && (codes&128)!=0,
++                        prefs[5]>0?prefs[5]:prefs[0],prefs[1]);
++        if(wind!=0) { f=f|4; }
++        if(risk && (v&256)!=0 && (codes&256)!=0) { f=(f&~4)|EXTREME; }
++        if(risk && (v&8)!=0 && (codes&8)!=0) { f=f|32; }
++        if(risk && (v&16)!=0 && (codes&4)!=0) { f=f|8; }
++        if((v&64)!=0 && (codes&16)!=0 && (prefs[12]<=0 || !IconFeed.valid(fog,10000) || fog<prefs[12])) { f=f|16; }
++        else if((v&64)!=0 && (codes&16)!=0) { diagnostics=6; }
++        // Dust, smoke and ash are condition codes, not a probability or air-quality measurement.
++        if(risk && (v&512)!=0 && (codes&512)!=0) { f=f|DUST; }
++        var rm=prefs[9]<0?mode:prefs[9], sm=prefs[10]<0?mode:prefs[10];
++        var mix=(codes&32)!=0 && (v&4)!=0;
++        var rr=water(rain,(codes&1)!=0 || wetStorm || mix,prob,rm,prefs[3],prefs[11],2.0);
++        var ss=water(snow,(codes&2)!=0 || mix,prob,sm,prefs[4],prefs[11],1.0);
++        if(mix && rain==null && snow==null) {
++            if(rr[0] && ss[0]) {
++                f=f|MIX;
++                if(rr[1] || ss[1]) { f=f|HINT_R; }
++            } else if(diagnostics==0) { diagnostics=rr[2]!=0?rr[2]:ss[2]; }
++        } else {
++            if((v&1)!=0 && rr[0] && (rain!=null || !mix || (codes&1)!=0 || wetStorm)) {
++                if((f&32)==0) { f=f|1; if(rr[1]) { f=f|HINT_R; } }
++            } else if((v&1)!=0 && (rain!=null || (codes&1)!=0 || wetStorm) && diagnostics==0) { diagnostics=rr[2]; }
++            if((v&2)!=0 && ss[0] && (snow!=null || !mix || (codes&2)!=0)) {
++                f=f|2; if(ss[1]) { f=f|HINT_S; }
++            } else if((v&2)!=0 && (snow!=null || (codes&2)!=0) && diagnostics==0) { diagnostics=ss[2]; }
++        }
++        if((f&(HINT_R|HINT_S))!=0 && prob!=null && prob>0 && (rr[2]==5 || ss[2]==5)) { f=f|HEAVY_HINT; }
++        if(diagnostics==0 && (f&(1|2|MIX|32))==0 && prob!=null && prob>0 &&
++            rain==null && snow==null && (codes&(1|2|8|32))==0 && !wetStorm) { diagnostics=3; }
++        var valid=codes!=0 || p!=null || rain!=null || snow!=null || w!=null || g!=null || IconFeed.valid(fog,10000);
++        return [valid?(VALID|f|(diagnostics<<DIAG_SHIFT)):0,
++                prob==null?MISSING:(prob+0.00001).toNumber(),IconFeed.tenths(rain),IconFeed.tenths(snow),
++                wind,OpenWeatherFeed.windValue(w),OpenWeatherFeed.windValue(g)];
++    }
++    function encode(response,job,now) {
++        if(!(response instanceof Lang.Dictionary) || job==null) { return null; }
++        var ts=response["data"];
++        if(!(ts instanceof Lang.Array) || ts.size()==0 || ts.size()>20) { return null; }
++        var first=(now/3600).toNumber()*3600+3600;
++        var slots=[0,0,0,0,0,0], used=[false,false,false,false,false,false];
++        var metric=["","","","","","","",""], winds=["","","","","","","",""];
++        var prefs=ForecastPrefs.read(), mode=70, risk=IconFeed.riskIcons();
++        for(var i=0;i<ts.size();i++) {
++            var row=ts[i];
++            if(!(row instanceof Lang.Dictionary)) { continue; }
++            var end=row["dt"];
++            if(!IconFeed.integer(end) || end<first || end>=first+21600 || end%3600!=0) { continue; }
++            var j=((end-first)/3600).toNumber();
++            if(used[j]) { slots[j]=0; metric[j]=""; winds[j]=""; continue; }
++            used[j]=true;
++            var e=hour(row,mode,risk,prefs);
++            slots[j]=e[0];
++            metric[j]=ImgwBadge.base62(e[1],2)+ImgwBadge.base62(e[2],2)+ImgwBadge.base62(e[3],2);
++            winds[j]=ImgwBadge.base62(e[4],1)+ImgwBadge.base62(e[5],2)+ImgwBadge.base62(e[6],2);
++        }
++        var count=0;
++        for(var j=0;j<3;j++) { if(slots[j]!=0) { count++; } }
++        if(count==0) { return null; }
++        var out="P"+ImgwBadge.base62(job[0]+9000,3)+ImgwBadge.base62(job[1]+18000,3)+ImgwBadge.base62(now,6);
++        for(var j=0;j<6;j++) { out+=ImgwBadge.base62(slots[j],3); }
++        var m=out.substring(7,19);
++        for(var j=0;j<8;j++) { m+=metric[j].length()==6?metric[j]:"zzzzzz"; }
++        for(var j=0;j<8;j++) { m+=winds[j].length()==5?winds[j]:"0zzzz"; }
++        return [out,m,count];
++    }
++}
+--- a/alerts/tests/test_openweather.cjs
++++ b/alerts/tests/test_openweather.cjs
+@@ -39,10 +39,12 @@
+ const OpenWeatherFeed={selected:()=>properties.get("forecastProviderV133")===1, key:()=>properties.get("owApiKeyV133"), ready:()=>typeof properties.get("owApiKeyV133")==="string"};
+ const OpenWeatherCurrent=load("../source/OpenWeatherCurrent.mc","OpenWeatherCurrent",
+     "fetch,encode,save,clear,publish,CACHE,STATUS,profileSuffix",{Lang,App,Ciq,Com,Math,Time,IconFeed,ImgwBadge,OpenWeatherFeed,ForecastPrefs});
++const HazardsBridge={encode:(...a)=>Hazards.encode(...a)};
+ const O=load("../source/OpenWeatherFeed.mc","OpenWeatherFeed",
+-    "fetch,key,syncSource,settingsChanged,encode,classify,save,cachedCount,masked",
+-    {Lang,App,Com,Ciq,Time,IconFeed,ImgwBadge,WindRule,ForecastPrefs,OpenWeatherCurrent});
+-const Details=load("../source/ForecastDetails.mc","ForecastRead","icon,measures",
++    "fetch,key,syncSource,settingsChanged,encode,classify,save,savePro,cachedCount,masked,readAmount,windValue",
++    {Lang,App,Com,Ciq,Time,IconFeed,ImgwBadge,WindRule,ForecastPrefs,OpenWeatherCurrent,OwHazards:HazardsBridge});
++const Hazards=load("../source/OwHazards.mc","OwHazards","hour,water,encode",{Lang,OpenWeatherFeed:O,IconFeed,ForecastPrefs,WindRule,ImgwBadge});
++const Details=load("../source/ForecastDetails.mc","ForecastRead","icon,measures,titles",
+     {Lang,Weather,ImgwBadge,WindRule});
+ const facePath=process.argv[2]||"../../solar/source/SolarRingsIcon.mc";
+ const Face=fs.existsSync(path.resolve(__dirname,facePath))?
+@@ -290,3 +292,50 @@
+ assert.equal(units.at(-1),"X");
+ assert.equal(publications.filter(x=>x[0]===3).at(-1)[1].length,10);
+ console.log("OW current snapshot and signed-complication compatibility checks passed");
++
++for(const k of [...properties.keys()]) properties.delete(k);
++properties.set("forecastProviderV133",1);
++properties.set("owApiKeyV133","unitTestOnly0000000000");
++position=[50.088734,19.93012]; now=first-1800; stamp=now-300;
++const professionalJob=IconFeed.location(now);
++const ids=[200,201,202,210,211,212,221,230,231,232,300,301,302,310,311,312,313,314,321,500,501,502,503,504,511,520,521,522,531,600,601,602,611,612,613,615,616,620,621,622,701,711,721,731,741,751,761,762,771,781,800,801,802,803,804];
++for(const id of ids) assert(Hazards.hour(tell(id),70,true,ForecastPrefs.read())[0]&128,id);
++const H=(id,other={},level=70)=>Hazards.hour(tell(id,other),level,true,ForecastPrefs.read())[0];
++assert.equal(H(804,{pop:.8})>>14,3);
++assert.equal(H(502,{pop:.35,rain:{"1h":5}})&1,0);
++assert((H(502,{pop:.50001,rain:{"1h":2}})&4353)===4353);
++assert.equal(H(500,{pop:.8,rain:{"1h":.19}})>>14,2);
++assert(H(500,{pop:.7,rain:{"1h":.2}})&1);
++assert(H(500,{pop:.4,rain:{"1h":.1}},40)&1);
++assert((H(601,{pop:0})&514)===514);
++assert.equal(H(601,{pop:0,snow:{"1h":0}})&2,0);
++assert(H(615,{pop:null})&8192);
++assert((H(781,{pop:0})&2048)===2048);
++assert((H(711,{pop:null})&1024)===1024);
++assert((H(771,{wind_gust:null,wind_speed:null})&4)===4);
++assert.equal(H(741,{visibility:1000})&16,0);
++assert(H(741,{visibility:999})&16);
++const multi={dt:first,weather:[{id:511},{id:211},{id:602},{id:741}],wind_gust:50/3.6,
++  pop:.8,snow:{"1h":.5},visibility:500};
++assert.equal(Hazards.hour(multi,70,true,ForecastPrefs.read())[0]&63,62);
++const proData={data:[multi,row(1,781,{pop:0}),row(2,721,{pop:.8})]};
++const packPro=Hazards.encode(proData,professionalJob,now);
++assert.equal(packPro[0].length,31);
++assert.equal(packPro[0].slice(0,1),"P");
++assert.equal(packPro[1].length,100);
++assert.deepEqual(Details.icon(packPro[0],now,professionalJob),[62,256,512]);
++assert.equal(Details.measures(packPro[0],packPro[1],now, [62,256,512])[2][6],3);
++assert(O.savePro(200,proData,professionalJob));
++assert.equal(O.cachedCount(professionalJob,now),3);
++assert(OpenWeatherCurrent.save(200,{data:[{dt:now,temp:10,weather:[{id:800}]}]},professionalJob));
++assert.equal(publications.at(-1)[1],packPro[0]); // current response cannot erase the P forecast
++const proPartial=Hazards.encode({data:[multi]},professionalJob,now);
++assert.deepEqual(Details.icon(proPartial[0],now,professionalJob),[62,-1,-1]);
++assert.equal(O.savePro(200,{data:[multi]},professionalJob),false); // retain fuller coverage
++if(Face) {
++    const d=Face.decode(packPro[0],now);
++    assert.deepEqual(d[4].slice(0,3).map(v=>v&12287),[190,2176,1152]);
++    assert(Face.decode(proPartial[0],now));
++    assert.equal(Face.decode(packPro[0],now+3600),null);
++}
++console.log("OW professional: catalog, thresholds, missing amounts, multiple hazards, reasons, packet, current compatibility");
