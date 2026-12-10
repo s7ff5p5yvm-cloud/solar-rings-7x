@@ -12,6 +12,7 @@ on:
       - 'SolarOwCurrentFix_v32734_1310.patch'
       - 'SolarOwDecimal_v32735.patch'
       - 'SolarOwPro_v32736_1311.patch'
+      - 'SolarOwProLabels_v1311.patch'
 permissions:
   contents: read
 jobs:
@@ -54,6 +55,8 @@ jobs:
           (cd build && patch --batch -p1 < ../SolarOwDecimal_v32735.patch)
           echo 'c5e4a0cd098ad2d7a2c24e03f446f3578970f584ac5ea6580e0d94b01ba45d6d  SolarOwPro_v32736_1311.patch' | sha256sum -c
           (cd build && patch --batch -p1 < ../SolarOwPro_v32736_1311.patch)
+          echo '236e454d969e538c7b9f737e5f53032fa2d1afcc1f58a22d6bf6e9355b15e62e  SolarOwProLabels_v1311.patch' | sha256sum -c
+          (cd build && patch --batch -p1 < ../SolarOwProLabels_v1311.patch)
           (cd build/solar && python3 -m unittest discover -s tests_provider -p 'test_*.py' -v)
           test -s build/solar/source/SolarRingsIcon.mc
           (cd build/alerts && python3 -m unittest discover -s tests -p 'test_*.py' -v && node tests/test_icon.cjs && node tests/test_details.cjs && node tests/test_openweather.cjs)
