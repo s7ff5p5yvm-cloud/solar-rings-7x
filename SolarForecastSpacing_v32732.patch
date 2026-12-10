@@ -1,0 +1,289 @@
+--- a/solar/manifest.xml
++++ b/solar/manifest.xml
+@@ -6,7 +6,7 @@
+         entry="SolarRings7XApp"
+         name="@Strings.AppName"
+         launcherIcon="@Drawables.LauncherIcon"
+-        version="3.27.31"
++        version="3.27.32"
+         minSdkVersion="5.0.0">
+         <iq:products>
+             <iq:product id="fenix7xpro"/>
+--- a/solar/source/SolarRings7X.mc
++++ b/solar/source/SolarRings7X.mc
+@@ -2306,7 +2306,7 @@
+         drawWeatherAge(dc, w, compare, nowEpoch);
+         if(compare) {
+             // End the separator before the right strip so the second row has
+-            // 18px from y=146 to y=163. All capsules still begin at y=165.
++            // y=147..159, leaving four dark rows before the capsule pen.
+             dc.setColor(0x57677B,Gfx.COLOR_TRANSPARENT);
+             dc.setPenWidth(1);
+             dc.drawLine(28,160,207,160);
+--- a/solar/source/SolarRingsForecast.mc
++++ b/solar/source/SolarRingsForecast.mc
+@@ -169,12 +169,23 @@
+         // 2px underline and 2px bottom. Adjacent marked rows stay 3px apart.
+     }
+ 
++    // Compress only the shared two-source strip, never a standalone forecast.
++    function drawCompareForecast(dc, rows, x, top, bandHeight, color, marked) {
++        dc.setColor(color,Gfx.COLOR_TRANSPARENT);
++        var glyphHeight=marked?bandHeight-3:bandHeight;
++        drawGlyph(dc,rows,x,top,18,glyphHeight);
++        if(marked) {
++            dc.setColor(0xFFFFFF,Gfx.COLOR_TRANSPARENT);
++            dc.fillRectangle(x+4,top+glyphHeight+1,10,2);
++        }
++    }
++
+     function drawGlyph(dc, rows, x, y, width, height) {
+         var firstBit = 1 << (width-1);
+-        // Nearest-neighbor resampling only for an 18-row forecast glyph in the compact slot.
+-        var compact=height==12 && rows.size()==18;
++        // Nearest-neighbor resampling only for a compact 18-pixel forecast glyph.
++        var compact=width==18 && height<18 && rows.size()==18;
+         for (var row=0; row<height; row++) {
+-            var bits = rows[compact?((row*3+1)>>1):row], start = -1;
++            var bits = rows[compact?(((row*2+1)*18)/(height*2)):row], start = -1;
+             for (var col=0; col<=width; col++) {
+                 if (col<width && (bits & (firstBit>>col))!=0) {
+                     if (start<0) { start=col; }
+@@ -188,7 +199,9 @@
+     const COMPARE_X = 212;
+     const COMPARE_STEP = 19;
+     const COMPARE_ICON_Y = 128;
+-    const COMPARE_GARMIN_Y = 146;
++    const COMPARE_GARMIN_Y = 147;
++    const COMPARE_ICON_H = 15;
++    const COMPARE_GARMIN_H = 13;
+     function drawMore(dc, y) {
+         dc.setColor(0xCCCCCC,Gfx.COLOR_TRANSPARENT);
+         dc.fillRectangle(268,y+8,5,1);
+@@ -238,7 +251,9 @@
+         var lastColor = -1, top=compare?COMPARE_GARMIN_Y:129;
+         for (var i=0; i<visible; i++) {
+             var color = _chosenColors[i], rows=MASKS[_chosenKinds[i]];
+-            if(_chosenMarks[i]) {
++            if(compare) {
++                drawCompareForecast(dc,rows,x,top,COMPARE_GARMIN_H,color,_chosenMarks[i]);
++            } else if(_chosenMarks[i]) {
+                 drawUncertainForecast(dc,rows,x,top,color);
+                 lastColor=-1; // The underline leaves white selected.
+             } else {
+--- a/solar/source/SolarRingsIcon.mc
++++ b/solar/source/SolarRingsIcon.mc
+@@ -132,16 +132,12 @@
+         for(var i=0;i<shown;i++) {
+             var x=SolarRingsForecast.COMPARE_X+i*SolarRingsForecast.COMPARE_STEP;
+             var rows=SolarRingsForecast.MASKS[_kinds[i]];
+-            if(_hints[i] && _packet[6]) {
+-                SolarRingsForecast.drawUncertainForecast(dc,rows,x,top,_colors[i]);
+-            } else {
+-                dc.setColor(_colors[i],Gfx.COLOR_TRANSPARENT);
+-                SolarRingsForecast.drawGlyph(dc,rows,x,top,18,18);
+-                if(_hints[i]) {
+-                    // ICON-EU: existing lower-probability marker, not a missing percentage.
+-                    dc.setColor(0xFFFFFF,Gfx.COLOR_TRANSPARENT);
+-                    dc.fillRectangle(x,top,2,2);
+-                }
++            SolarRingsForecast.drawCompareForecast(dc,rows,x,top,
++                SolarRingsForecast.COMPARE_ICON_H,_colors[i],_hints[i] && _packet[6]);
++            if(_hints[i] && !_packet[6]) {
++                // ICON-EU: its separate lower-probability marker.
++                dc.setColor(0xFFFFFF,Gfx.COLOR_TRANSPARENT);
++                dc.fillRectangle(x,top,2,2);
+             }
+         }
+         if(count>3) { SolarRingsForecast.drawMore(dc,top); }
+@@ -169,9 +165,9 @@
+             drawAgeTag(dc,ICON_C,24,130,4);
+         }
+         dc.setColor(garminColor,Gfx.COLOR_TRANSPARENT);
+-        drawAgeTag(dc,GARMIN_G,22,148,5);
+-        SolarRingsForecast.drawReadableAge(dc,compactAge(iconAge),0xFFFFFF,34,128);
+-        SolarRingsForecast.drawReadableAge(dc,compactAge(garminMinutes),0xFFFFFF,34,146);
++        drawAgeTag(dc,GARMIN_G,22,SolarRingsForecast.COMPARE_GARMIN_Y+2,5);
++        SolarRingsForecast.drawReadableAge(dc,compactAge(iconAge),0xFFFFFF,34,SolarRingsForecast.COMPARE_ICON_Y);
++        SolarRingsForecast.drawReadableAge(dc,compactAge(garminMinutes),0xFFFFFF,34,SolarRingsForecast.COMPARE_GARMIN_Y);
+     }
+     function drawAgeTag(dc,glyph,x,y,w) {
+         var bit=1<<(w-1);
+--- a/solar/tests_provider/test_forecast32710.py
++++ b/solar/tests_provider/test_forecast32710.py
+@@ -135,25 +135,25 @@
+         r=self.a
+         ops=r['noChance']['events']
+         self.assertEqual(ops[0],['color',0xff0000,-1])
+-        self.assertEqual(ops[-2:],[['color',0xffffff,-1],['rect',216,160,10,2]])
+-        self.assertTrue(all(147<=e[2]<=158 for e in ops[1:-2] if e[0]=='rect'))
++        self.assertEqual(ops[-2:],[['color',0xffffff,-1],['rect',216,158,10,2]])
++        self.assertTrue(all(147<=e[2]<=156 for e in ops[1:-2] if e[0]=='rect'))
+         self.assertIn(['rect',236,143,10,2],r['noChanceSolo']['events'])
+         for key in ('at40','knownDup','knownDupReversed','stormUnmarked'):
+             self.assertTrue(r[key]['visible'])
+-            self.assertNotIn(['rect',216,160,10,2],r[key]['events'])
++            self.assertNotIn(['rect',216,158,10,2],r[key]['events'])
+         for key in ['atZero','mixAtZero']:
+             self.assertTrue(r[key]['visible'])
+-            self.assertIn(['rect',216,160,10,2],r[key]['events'])
++            self.assertIn(['rect',216,158,10,2],r[key]['events'])
+         for key in ['clearAtZero','unspecifiedAtZero','belowThreshold','hiddenMix']:
+             self.assertFalse(r[key]['visible'])
+         self.assertTrue(r['zeroThenConfirmed']['visible'])
+-        self.assertNotIn(['rect',216,160,10,2],r['zeroThenConfirmed']['events'])
++        self.assertNotIn(['rect',216,158,10,2],r['zeroThenConfirmed']['events'])
+         self.assertTrue(r['strictMissing']['visible'])
+         self.assertFalse(r['disabledMissing']['visible'])
+         self.assertEqual(r['independent'],[128,0])
+         calls=r['tileColors']['events']
+         self.assertEqual([e for e in calls if e[0]=='rect' and e[3:]==[10,2]],
+-                         [['rect',x,160,10,2] for x in (216,235,254)])
++                         [['rect',x,158,10,2] for x in (216,235,254)])
+         self.assertEqual([e[1] for e in calls if e[0]=='color'],[0xff0000,0xffffff,0x55ff00,0xffffff,0xffffff,0xffffff])
+         colors=[e for e in r['multiple']['events'] if e[0]=='color']
+         self.assertEqual(colors,[['color',0xFF0000,-1],['color',0xffffff,-1],['color',0xFF0000,-1]])
+--- /dev/null
++++ b/solar/tests_provider/test_forecast_spacing.py
+@@ -0,0 +1,37 @@
++import ast
++import re
++import unittest
++from pathlib import Path
++
++SRC = Path(__file__).resolve().parents[1] / "source"
++FORECAST = (SRC / "SolarRingsForecast.mc").read_text()
++MASKS = ast.literal_eval(FORECAST.split("const MASKS = ", 1)[1].split(";")[0].strip())
++
++def coord(name):
++    return int(re.search(rf"const {name} = (\d+);", FORECAST)[1])
++
++def rows(top, height, mask, marked):
++    n = height - 3 if marked else height
++    raster = {top + y for y in range(n) if mask[((2*y+1)*18)//(2*n)]}
++    if marked:
++        raster.update((top+n+1, top+n+2))
++    return raster
++
++
++class WeatherStripSpacing(unittest.TestCase):
++    def test_all_comparison_glyphs_clear_clock_other_row_and_capsules(self):
++        top = coord("COMPARE_ICON_Y")
++        bottom = coord("COMPARE_GARMIN_Y")
++        self.assertGreaterEqual(top, 128)
++        for mask in MASKS:
++            for marked in (False, True):
++                upper = rows(top, coord("COMPARE_ICON_H"), mask, marked)
++                lower = rows(bottom, coord("COMPARE_GARMIN_H"), mask, marked)
++                self.assertLessEqual(max(upper), bottom-5)
++                self.assertLessEqual(max(lower), 159)  # capsule pen can start at 164
++        self.assertGreater(coord("COMPARE_X"), 206)
++        self.assertLessEqual(coord("COMPARE_X") + 2*coord("COMPARE_STEP") + 17, 267)
++
++    def test_standalone_resampling_unchanged(self):
++        for y in range(12):
++            self.assertEqual(((y*2+1)*18)//24, (y*3+1)>>1)
+--- a/solar/tests_provider/test_icon_face.py
++++ b/solar/tests_provider/test_icon_face.py
+@@ -16,19 +16,21 @@
+         mc=mc.replace('((now-_packet[5])/60).toNumber()','Math.trunc((now-_packet[5])/60)')
+         mc=mc.replace('(minutes/60).toNumber()','Math.trunc(minutes/60)')
+         mc=re.sub(r'\(p\[(\d)\]\*100\)\.toNumber\(\)',r'Math.trunc(p[\1]*100)',mc)
+-        js='String.prototype.equals = function(s) { return String(this) === s; };\n'+mc+'''
++        compare=FORECAST.split("    function drawCompareForecast",1)[1].split("\n    function drawGlyph",1)[0].replace("drawGlyph(", "SolarRingsForecast.drawGlyph(")
++        js='String.prototype.equals = function(s) { return String(this) === s; };\n'+mc+'\nfunction drawCompareForecast'+compare+'''
+ function findChar(c) {const i=ALPHABET.indexOf(c);return i<0?null:i;}
+ function enc(n,k) {let s='';while(k--){s=ALPHABET[n%62]+s;n=Math.floor(n/62);}return s;}
+ const b=Math.floor(1790000000/3600)*3600, place=[50.06,19.94], lat=Math.trunc(place[0]*100)+9000, lon=Math.trunc(place[1]*100)+18000;
+ function pack(issue,end,slots,delay,la=lat,lo=lon) {return 'I'+enc(la,3)+enc(lo,3)+enc(issue,6)+enc(end,6)+enc(delay,4)+slots.map(x=>enc(x,1)).join('');}
+-const Gfx={COLOR_TRANSPARENT:-1};
++const Gfx={COLOR_TRANSPARENT:-1,COLOR_WHITE:0xffffff};
+ let item={complicationId:2,longLabel:'Solar Rings ICON Weather',value:null}, localPolls=0;
+ const Ciq={getComplications:()=>{let a=item;return {next:()=>{const v=a;a=null;return v;}};},getComplication:()=>item};
+ const nx=Array.from({length:11},(_,i)=>i);
+ const result=[];
+ const SolarRingsForecast={
+  poll:()=>localPolls++,
+- COMPARE_X:212,COMPARE_STEP:19,COMPARE_ICON_Y:128,
++ COMPARE_X:212,COMPARE_STEP:19,COMPARE_ICON_Y:128,COMPARE_ICON_H:15,COMPARE_GARMIN_Y:147,
++ drawCompareForecast,
+  drawGlyph:(_d,kind,x,y,w,h)=>result.push(['weather',kind,x,y,w,h]),MASKS:nx,
+  drawMore:(_d,y)=>result.push(['more',268,y]),
+  drawReadableAge:(_d,value,_c,x,y)=>result.push(['age',value,x,y]),
+@@ -90,14 +92,14 @@
+     def test_weather_gutter_and_overflow(self):
+         r=self.r
+         icons=[x for x in r['first']['ops'] if x[0]=='weather']
+-        self.assertEqual([x[2:] for x in icons],[[212,128,18,18],[231,128,18,18],[250,128,18,18]])
++        self.assertEqual([x[2:] for x in icons],[[212,128,18,15],[231,128,18,15],[250,128,18,15]])
+         self.assertIn(['more',268,128],r['first']['ops'])
+         self.assertNotIn(['more',268,128],r['hailNoRain']['ops'])
+-        self.assertIn('COMPARE_GARMIN_Y = 146',FORECAST)
++        self.assertIn('COMPARE_GARMIN_Y = 147',FORECAST)
+         self.assertIn('dc.drawLine(28,160,207,160)',VIEW)
+         self.assertIn('var top = 165;',VIEW)
+-        self.assertIn('drawReadableAge(dc,compactAge(iconAge),0xFFFFFF,34,128)',MODULE)
+-        self.assertIn('drawReadableAge(dc,compactAge(garminMinutes),0xFFFFFF,34,146)',MODULE)
++        self.assertIn('drawReadableAge(dc,compactAge(iconAge),0xFFFFFF,34,SolarRingsForecast.COMPARE_ICON_Y)',MODULE)
++        self.assertIn('drawReadableAge(dc,compactAge(garminMinutes),0xFFFFFF,34,SolarRingsForecast.COMPARE_GARMIN_Y)',MODULE)
+         self.assertIn('dc.drawLine(92, 253, 92, 267)',VIEW)
+ 
+     def test_lower_probability_mark_has_no_layout_cost(self):
+@@ -106,7 +108,7 @@
+         self.assertEqual(p['age'],119)
+         self.assertIn(['rect',212,128,2,2],p['ops'])
+         self.assertNotIn(['rect',231,128,2,2],p['ops'])
+-        self.assertEqual([x[2:] for x in p['ops'] if x[0]=='weather'],[[212,128,18,18],[231,128,18,18]])
++        self.assertEqual([x[2:] for x in p['ops'] if x[0]=='weather'],[[212,128,18,15],[231,128,18,15]])
+         self.assertNotIn(['rect',212,128,2,2],self.r['missedHour']['ops'])
+         self.assertFalse(self.r['incompatible']['shown'])
+         self.assertFalse(self.r['corrupt']['shown'])
+@@ -116,10 +118,12 @@
+         self.assertTrue(r['ow']['shown'])
+         self.assertEqual(r['ow']['age'],2)
+         ops=r['owTiles']['ops']
+-        self.assertEqual([x for x in ops if x[0]=='underline'],
+-                         [['underline',7,212,128,0xff0000],['underline',6,231,128,0x55ff00]])
++        self.assertIn(['weather',7,212,128,18,12],ops)
++        self.assertIn(['weather',6,231,128,18,12],ops)
++        self.assertIn(['rect',216,141,10,2],ops)
++        self.assertIn(['rect',235,141,10,2],ops)
+         self.assertIn(['color',0xffffff,-1],ops)
+-        self.assertIn(['weather',4,250,128,18,18],ops)
++        self.assertIn(['weather',4,250,128,18,15],ops)
+         self.assertFalse(any(x[0]=='underline' for x in r['possibility']['ops']))
+         self.assertEqual(r['icon']['age'],120)
+         self.assertIn(['age','2m',34,128],r['owTag'])
+@@ -143,8 +147,8 @@
+         self.assertIn('drawGlyph(dc,rows,x,y+1,18,12)',FORECAST)
+         self.assertIn('var top = 62;',VIEW)
+         self.assertIn('var slotH = 66;',VIEW)
+-        self.assertIn('drawAgeTag(dc,GARMIN_G,22,148,5)',MODULE)
+-        self.assertIn(['age','5m',34,146],self.r['owTag'])
++        self.assertIn('drawAgeTag(dc,GARMIN_G,22,SolarRingsForecast.COMPARE_GARMIN_Y+2,5)',MODULE)
++        self.assertIn(['age','5m',34,147],self.r['owTag'])
+         self.assertNotIn('Communications',MODULE)
+         self.assertNotIn('enableLocationEvents',MODULE)
+         self.assertIn('drawClock(dc, clock, alertLevel > 0)',VIEW)
+--- a/solar/tests_provider/test_v32690_layout.py
++++ b/solar/tests_provider/test_v32690_layout.py
+@@ -14,7 +14,7 @@
+     def test_identity(self):
+         x=ET.fromstring(MANIFEST).find('{http://www.garmin.com/xml/connectiq}application')
+         self.assertEqual(x.attrib['id'],'D1F8E1A4B7FC45BD91E8F0A0959041BF')
+-        self.assertEqual(x.attrib['version'],'3.27.31')
++        self.assertEqual(x.attrib['version'],'3.27.32')
+         self.assertEqual(x.attrib['type'],'watchface')
+ 
+     def test_devices(self):
+--- a/solar/tests_provider/test_v32694_shared_stress_threshold.py
++++ b/solar/tests_provider/test_v32694_shared_stress_threshold.py
+@@ -55,7 +55,7 @@
+ 
+     def test_manifest_still_watch_face_and_same_id(self):
+         m=(ROOT/'manifest.xml').read_text()
+-        self.assertIn('version="3.27.31"',m)
++        self.assertIn('version="3.27.32"',m)
+         self.assertIn('D1F8E1A4B7FC45BD91E8F0A0959041BF',m)
+         self.assertIn('type="watchface"',m)
+         ET.parse(ROOT/'manifest.xml')
