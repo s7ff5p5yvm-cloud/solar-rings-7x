@@ -1,12 +1,13 @@
 # Isolated signing run; does not change the main or test branch.
-name: "Solar Rings 3.27.31"
+name: "Solar Rings 3.27.32"
 on:
   workflow_dispatch:
   push:
-    branches: [build-forecast-underline-32731]
+    branches: [build-forecast-spacing-32732]
     paths:
       - '.github/workflows/build-garmin.yml'
       - 'SolarForecastUnderline_v32731.patch'
+      - 'SolarForecastSpacing_v32732.patch'
 permissions:
   contents: read
 jobs:
@@ -39,6 +40,8 @@ jobs:
           (cd build && patch --batch -p1 < ../SolarForecastTile_v32730.patch)
           echo '46f70e027e96c333e8938dbd69d26ce896f6ec2bfb327ce59fd2e0d673923d48  SolarForecastUnderline_v32731.patch' | sha256sum -c
           (cd build && patch --batch -p1 < ../SolarForecastUnderline_v32731.patch)
+          echo '3662dcfa00adfe3baa7a4c19b91a9107f1403c8ae5875c15d6aad946cf2f88e6  SolarForecastSpacing_v32732.patch' | sha256sum -c
+          (cd build && patch --batch -p1 < ../SolarForecastSpacing_v32732.patch)
           (cd build/solar && python3 -m unittest discover -s tests_provider -p 'test_*.py' -v)
           test -s build/solar/source/SolarRingsIcon.mc
           (cd build/alerts && python3 -m unittest discover -s tests -p 'test_*.py' -v && node tests/test_icon.cjs && node tests/test_details.cjs && node tests/test_openweather.cjs)
@@ -64,7 +67,7 @@ jobs:
           trap 'rm -f "$KEY"' EXIT
           printf '%s' "$GARMIN_RELEASE_KEY" | base64 -d > "$KEY"
           mkdir -p dist
-          for spec in "solar SolarRings7X_v32731"; do
+          for spec in "solar SolarRings7X_v32732"; do
             read -r app output <<< "$spec"
             monkeyc -f "build/$app/monkey.jungle" -d fenix7xpro -o "dist/$output.prg" -y "$KEY" -O 2
             monkeyc -f "build/$app/monkey.jungle" -d fenix7xpronowifi -o "dist/${output}_nowifi.prg" -y "$KEY" -O 2
@@ -74,7 +77,7 @@ jobs:
           sha256sum dist/*.prg dist/*.iq > dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: SolarForecastUnderline_32731_READY
+          name: SolarForecastSpacing_32732_READY
           path: |
             dist/*.prg
             dist/*.iq
