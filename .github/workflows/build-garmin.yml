@@ -64,7 +64,7 @@ jobs:
           (cd build && patch --batch -p1 < ../OpenWeatherRainConfidence_v1312.patch)
           echo '17ef4c8a87fa936e92aac415cf056e11404f4fb2355cff044cbc39713fedc3a9  OpenWeatherUnknown_v32737_1313.patch' | sha256sum -c
           (cd build && patch --batch -p1 < ../OpenWeatherUnknown_v32737_1313.patch)
-          echo 'e5bd6845ad8d94dc2a9d2a7e18cd41b325fc65c9b40b103ca13f3cc3b653fd52  SolarForecastGrid_v32738.patch' | sha256sum -c
+          echo '6977f95f90e7b7e4d38361dcad2ea1ad09f73395005a31ec0638c82590511f40  SolarForecastGrid_v32738.patch' | sha256sum -c
           (cd build && patch --batch -p1 < ../SolarForecastGrid_v32738.patch)
           (cd build/solar && python3 -m unittest discover -s tests_provider -p 'test_*.py' -v)
           test -s build/solar/source/SolarRingsIcon.mc
