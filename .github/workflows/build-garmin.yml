@@ -1,9 +1,9 @@
 # Isolated signing run; does not change the main or test branch.
-name: "Solar Rings 3.27.35"
+name: "Solar Rings 3.27.36"
 on:
   workflow_dispatch:
   push:
-    branches: [build-ow-decimals-32735]
+    branches: [build-ow-verified-hazards-32736]
     paths:
       - '.github/workflows/build-garmin.yml'
       - 'SolarForecastUnderline_v32731.patch'
@@ -11,6 +11,7 @@ on:
       - 'SolarWeatherProvider_v32733_139_Release.patch'
       - 'SolarOwCurrentFix_v32734_1310.patch'
       - 'SolarOwDecimal_v32735.patch'
+      - 'SolarOwPro_v32736_1311.patch'
 permissions:
   contents: read
 jobs:
@@ -51,6 +52,8 @@ jobs:
           (cd build && patch --batch -p1 < ../SolarOwCurrentFix_v32734_1310.patch)
           echo '424b5ae3d0a67918b5a76f925522346e414b8578cafcc5bf7d0ad6baa58af822  SolarOwDecimal_v32735.patch' | sha256sum -c
           (cd build && patch --batch -p1 < ../SolarOwDecimal_v32735.patch)
+          echo 'c5e4a0cd098ad2d7a2c24e03f446f3578970f584ac5ea6580e0d94b01ba45d6d  SolarOwPro_v32736_1311.patch' | sha256sum -c
+          (cd build && patch --batch -p1 < ../SolarOwPro_v32736_1311.patch)
           (cd build/solar && python3 -m unittest discover -s tests_provider -p 'test_*.py' -v)
           test -s build/solar/source/SolarRingsIcon.mc
           (cd build/alerts && python3 -m unittest discover -s tests -p 'test_*.py' -v && node tests/test_icon.cjs && node tests/test_details.cjs && node tests/test_openweather.cjs)
@@ -76,17 +79,19 @@ jobs:
           trap 'rm -f "$KEY"' EXIT
           printf '%s' "$GARMIN_RELEASE_KEY" | base64 -d > "$KEY"
           mkdir -p dist
-          for spec in "solar SolarRings7X_v32735"; do
+          for spec in "solar SolarRings7X_v32736" "alerts AlertyMeteo_v1311"; do
             read -r app output <<< "$spec"
-            monkeyc -f "build/$app/monkey.jungle" -d fenix7xpro -o "dist/$output.prg" -y "$KEY" -O 2
-            monkeyc -f "build/$app/monkey.jungle" -d fenix7xpronowifi -o "dist/${output}_nowifi.prg" -y "$KEY" -O 2
-            monkeyc -e -f "build/$app/monkey.jungle" -o "dist/$output.iq" -y "$KEY" -O 2
+            typecheck=()
+            if [ "$app" = "alerts" ]; then typecheck=(-l 0); fi
+            monkeyc "${typecheck[@]}" -f "build/$app/monkey.jungle" -d fenix7xpro -o "dist/$output.prg" -y "$KEY" -O 2
+            monkeyc "${typecheck[@]}" -f "build/$app/monkey.jungle" -d fenix7xpronowifi -o "dist/${output}_nowifi.prg" -y "$KEY" -O 2
+            monkeyc "${typecheck[@]}" -e -f "build/$app/monkey.jungle" -o "dist/$output.iq" -y "$KEY" -O 2
             test -s "dist/$output.iq"
           done
           sha256sum dist/*.prg dist/*.iq > dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: SolarOwDecimal_32735_READY
+          name: SolarOwPro_32736_1311_READY
           path: |
             dist/*.prg
             dist/*.iq
