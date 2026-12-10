@@ -450,3 +450,18 @@
          self.assertIn('D1F8E1A4B7FC45BD91E8F0A0959041BF',m)
          self.assertIn('type="watchface"',m)
          ET.parse(ROOT/'manifest.xml')
+--- a/alerts/tests/test_openweather.cjs
++++ b/alerts/tests/test_openweather.cjs
+@@ -386,8 +386,10 @@
+ properties.delete("wfShowRainV135");
+ const drawn=[];
+ if(Face) {
+-    const Forecast={MASKS:[0,1,2,3,4,5,6,7,8,9,10],COMPARE_X:210,COMPARE_STEP:20,markerColor:d=>d<=3600?"red":d<=7200?"green":"white",
+-        drawSingleForecast:(dc,kind,x,y,color,mark)=>drawn.push([kind,color,mark])};
++    const Forecast={GRID_LIMIT:6,markerColor:d=>d<=3600?"red":d<=7200?"blue":"white",
++        drawOrderedForecast:(dc,kinds,colors,marks,count)=>{
++            for(let i=0;i<count;i++) drawn.push([kinds[i],colors[i],marks[i]]);
++        }};
+     const Painter=load(facePath,"SolarRingsIcon","decode,drawPro",{Lang,Gfx:{},Ciq:{},SolarRingsForecast:Forecast});
+     Painter.drawPro({},now,Painter.decode(observed[0],now));
+     assert.deepEqual(drawn,[[10,"red",true],[7,"white",true]]);
