@@ -1,0 +1,206 @@
+--- a/alerts/manifest.xml
++++ b/alerts/manifest.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="UTF-8"?>
+ <iq:manifest xmlns:iq="http://www.garmin.com/xml/connectiq" version="3">
+-  <iq:application id="25FF4104A5F7475780B7E767B391F23D" type="watch-app" entry="ImgwApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.3.14" minSdkVersion="5.0.0">
++  <iq:application id="25FF4104A5F7475780B7E767B391F23D" type="watch-app" entry="ImgwApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.3.15" minSdkVersion="5.0.0">
+     <iq:products><iq:product id="fenix7xpro"/><iq:product id="fenix7xpronowifi"/></iq:products>
+     <iq:permissions><iq:uses-permission id="Communications"/><iq:uses-permission id="Background"/><iq:uses-permission id="ComplicationPublisher"/><iq:uses-permission id="Positioning"/></iq:permissions>
+     <iq:languages><iq:language>pol</iq:language><iq:language>eng</iq:language></iq:languages>
+--- a/alerts/source/ImgwApp.mc
++++ b/alerts/source/ImgwApp.mc
+@@ -12,16 +12,19 @@
+     var _view;
+     function initialize() { AppBase.initialize(); _view=null; }
+     function getServiceDelegate() { return [new ImgwService()]; }
+-    function getInitialView() {
+-        _view=new ImgwView();
++    function ensureSchedule() {
+         try {
+-            var size=Bg.getTemporalEventRegisteredTime();
+-            if (size==null || App.Storage.getValue(IconFeed.SCHEDULE)!=true) {
+-                if (size!=null) { Bg.deleteTemporalEvent(); }
++            var schedule=Bg.getTemporalEventRegisteredTime();
++            if (!(schedule instanceof Time.Duration) || schedule.value()!=IconFeed.PERIOD) {
+                 Bg.registerForTemporalEvent(new Time.Duration(IconFeed.PERIOD));
+-                App.Storage.setValue(IconFeed.SCHEDULE,true);
+             }
+         } catch (e) { }
++    }
++    function onAppInstall() as Void { ensureSchedule(); }
++    function onAppUpdate() as Void { ensureSchedule(); }
++    function getInitialView() {
++        _view=new ImgwView();
++        ensureSchedule();
+         ForecastPrefs.publish(true);
+         try { OpenWeatherFeed.syncSource(); } catch(e) { }
+         _view.open();
+@@ -52,6 +55,36 @@
+     function onBack() { return _v.closeDetails(); }
+ }
+ 
++class ImgwBackgroundStatus extends Ui.View {
++    var _v;
++    function initialize(v) { View.initialize(); _v=v; }
++    function stamp(t) {
++        return t==null ? "brak" : _v.timeLabel(t);
++    }
++    function onUpdate(dc) {
++        dc.setColor(Gfx.COLOR_WHITE,Gfx.COLOR_BLACK);
++        dc.clear();
++        var font=Gfx.FONT_TINY;
++        _v.centered(dc,40,Gfx.FONT_SMALL,"IMGW w tle",Gfx.COLOR_WHITE);
++        var last=Bg.getLastTemporalEventTime();
++        var registered=Bg.getTemporalEventRegisteredTime()!=null;
++        var d=App.Storage.getValue(Imgw.BG_STATUS);
++        _v.centered(dc,80,font,registered?"Harmonogram: aktywny":"Harmonogram: brak",Gfx.COLOR_WHITE);
++        _v.centered(dc,108,font,"Zegar tła: "+stamp(last==null?null:last.value()),Gfx.COLOR_WHITE);
++        _v.centered(dc,135,font,"Pobranie: "+stamp(d==null?null:d[0]),Gfx.COLOR_WHITE);
++        var result="brak";
++        if (d!=null) {
++            var code=d[1];
++            result=code==0?"brak odpowiedzi":code==2000?"wysłano do tarczy":
++                code==2001?"błąd wysyłki do tarczy":code==2002?"odrzucono dane":
++                code==2003?"błąd zapisu":code==2004?"błąd startu":code.toString();
++        }
++        _v.centered(dc,162,font,result,Gfx.COLOR_WHITE);
++        _v.centered(dc,190,font,IconFeed.imgwPaused()?"Pauza: tryb snu":"Pauza: nie",Gfx.COLOR_LT_GRAY);
++        _v.centered(dc,217,font,"Alerty Meteo 1.3.15",Gfx.COLOR_LT_GRAY);
++    }
++}
++
+ class ImgwFavoritesKeys extends Ui.Menu2InputDelegate {
+     var _v;
+     function initialize(v) { Menu2InputDelegate.initialize(); _v=v; }
+@@ -62,6 +95,10 @@
+             Ui.pushView(ow,new OwCurrentStatusKeys(ow),Ui.SLIDE_LEFT);
+             return;
+         }
++        if (id.equals("imgw-status")) {
++            Ui.pushView(new ImgwBackgroundStatus(_v),null,Ui.SLIDE_LEFT);
++            return;
++        }
+         if (id.equals("forecast")) {
+             var forecast=new ForecastDetails();
+             Ui.pushView(forecast,new ForecastDetailsKeys(forecast),Ui.SLIDE_LEFT);
+@@ -169,6 +206,7 @@
+     }
+     function chooseArea() {
+         var menu=new Ui.Menu2({:title=>"Ulubione powiaty"});
++        menu.addItem(new Ui.MenuItem("IMGW w tle", "Sprawdź ostatnią próbę", "imgw-status", {}));
+         menu.addItem(new Ui.MenuItem("Prognoza 3 h", "Pogoda i Garmin: pełna lista", "forecast", {}));
+         if(OpenWeatherFeed.selected()) {
+             menu.addItem(new Ui.MenuItem("Pogoda teraz", "OpenWeather: status", "ow-now", {}));
+@@ -226,7 +264,7 @@
+     function onReceive(code,data) {
+         _busy=false;
+         if (!_region.equals(Imgw.area())) { _last=0; refresh(); return; }
+-        try { _failed=!Imgw.save(code,data,_region); } catch (e) { _failed=true; }
++        try { _failed=!Imgw.save(code,data,_region,null); } catch (e) { _failed=true; }
+         load();
+         flash(_failed?"Błąd pobrania IMGW":"IMGW odświeżone");
+         Ui.requestUpdate();
+--- a/alerts/source/ImgwFeed.mc
++++ b/alerts/source/ImgwFeed.mc
+@@ -13,6 +13,10 @@
+     const KEY = "imgw-v2";
+     const SELECTION = "imgw-counties-v2";
+     const PERIOD = 900;
++    const BG_STATUS = "imgw-bg-status-v1";
++    function markBackground(now,code) {
++        try { App.Storage.setValue(BG_STATUS,[now,code]); } catch (e) { }
++    }
+     const RETRY_PENDING = "imgw-retry-pending";
+     // Leave a few seconds of slack for timer jitter on the next 5-minute wake.
+     const RETRY_PERIOD = 295;
+@@ -162,7 +166,8 @@
+         }
+         var encoded="A"+expires[0].format("%010d")+expires[1].format("%010d")+expires[2].format("%010d");
+         try { Ciq.updateComplication(1,{:value=>typed}); } catch (e) { }
+-        try { Ciq.updateComplication(0,{:value=>encoded}); } catch (e) { }
++        try { Ciq.updateComplication(0,{:value=>encoded}); return true; } catch (e) { }
++        return false;
+     }
+ 
+     function fetch(callback) {
+@@ -201,7 +206,7 @@
+         return [row[4],row[4].length()<433];
+     }
+ 
+-    function save(code,data,region) {
++    function save(code,data,region,backgroundAt) {
+         if (code!=200 || region==null || !region.equals(area())) { return false; }
+         var now=Time.now().value();
+         var pack=normalize(data,region,now);
+@@ -209,7 +214,8 @@
+         storeBodies(pack);
+         if (!region.equals(area())) { return false; }
+         App.Storage.setValue(KEY,pack);
+-        publish(pack,now);
++        var published=publish(pack,now);
++        if (backgroundAt!=null) { markBackground(backgroundAt,published?2000:2001); }
+         try {
+             App.Storage.deleteValue(RETRY_PENDING);
+         } catch (e) { }
+@@ -219,9 +225,10 @@
+ 
+ (:background)
+ class ImgwService extends Sys.ServiceDelegate {
+-    var _region, _imgwOk, _iconJob, _run, _woke, _owForecastOk;
++    var _bgAt, _region, _imgwOk, _iconJob, _run, _woke, _owForecastOk;
+     function initialize() { ServiceDelegate.initialize(); }
+     function onTemporalEvent() {
++        _bgAt=null;
+         _imgwOk=false;
+         _iconJob=null;
+         _run=null;
+@@ -233,16 +240,20 @@
+             if (!IconFeed.imgwPaused() && IconFeed.intervalGate(IconFeed.IMGW_ATTEMPT,now,imgwGap,_woke && IconFeed.sleepOption("imgwSleepPause"))) {
+                 // Leave this set even when CIQ terminates a service before its callback.
+                 App.Storage.setValue(Imgw.RETRY_PENDING,true);
++                _bgAt=now;
++                Imgw.markBackground(now,0);
+                 _region=Imgw.area();
+-                Imgw.publish(App.Storage.getValue(Imgw.KEY),now);
+                 Imgw.fetch(method(:onReceive));
+                 return;
+             }
+-        } catch (e) { }
++        } catch (e) { if (_bgAt!=null) { Imgw.markBackground(_bgAt,2004); } }
+         startIcon();
+     }
+     function onReceive(code,data) {
+-        try { _imgwOk=Imgw.save(code,data,_region); } catch (e) { }
++        try {
++            _imgwOk=Imgw.save(code,data,_region,_bgAt);
++            if (!_imgwOk) { Imgw.markBackground(_bgAt,code==200?2002:code); }
++        } catch (e) { Imgw.markBackground(_bgAt,2003); }
+         data=null;
+         startIcon();
+     }
+--- a/alerts/tests/test_favorites_only.py
++++ b/alerts/tests/test_favorites_only.py
+@@ -26,9 +26,20 @@
+         self.assertIn('App.Storage.getValue(Imgw.RETRY_PENDING)==true ? Imgw.RETRY_PERIOD : Imgw.PERIOD',tick)
+         self.assertLess(tick.index('!IconFeed.imgwPaused()'),tick.index('App.Storage.setValue(Imgw.RETRY_PENDING,true)'))
+         self.assertLess(tick.index('App.Storage.setValue(Imgw.RETRY_PENDING,true)'),tick.index('Imgw.fetch('))
+-        save=FEED.split('function save(code,data,region)')[1].split('class ImgwService')[0]
++        save=FEED.split('function save(code,data,region,backgroundAt)')[1].split('class ImgwService')[0]
+         self.assertLess(save.index('if (code!=200'),save.index('App.Storage.deleteValue(RETRY_PENDING)'))
+-        self.assertLess(save.index('publish(pack,now)'),save.index('App.Storage.deleteValue(RETRY_PENDING)'))
++        self.assertLess(save.index('var published=publish(pack,now)'),save.index('App.Storage.deleteValue(RETRY_PENDING)'))
++    def test_schedule_install_and_update_repair(self):
++        for callback in ("onAppInstall","onAppUpdate"):
++            self.assertIn(f"function {callback}() as Void {{ ensureSchedule(); }}",APP)
++        scheduler=APP.split("function ensureSchedule()")[1].split("function onAppInstall")[0]
++        self.assertIn("Bg.getTemporalEventRegisteredTime()",scheduler)
++        self.assertNotIn("deleteTemporalEvent",scheduler)
++    def test_background_result_survives_manual_refresh(self):
++        self.assertIn("Imgw.save(code,data,_region,null)",APP)
++        self.assertIn("if (backgroundAt!=null) { markBackground(backgroundAt,published?2000:2001); }",FEED)
++        self.assertIn("Imgw.markBackground(now,0);",FEED)
++        self.assertIn("Bg.getLastTemporalEventTime()",APP)
+     def test_favorites_key_compatible_and_separate_from_old_gps(self):
+         fn=re.search(r'function area\(\) \{.*?\n    \}',FEED,re.S)[0].replace('choices.size()', 'choices.length')
+         script='let choices; function selected(){return choices;}\n'+fn+'''
