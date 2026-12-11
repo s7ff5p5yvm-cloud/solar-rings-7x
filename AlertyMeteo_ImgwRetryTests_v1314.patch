@@ -1,0 +1,20 @@
+--- a/alerts/tests/test_favorites_only.py
++++ b/alerts/tests/test_favorites_only.py
+@@ -19,7 +19,16 @@
+         self.assertIn('const PERIOD = 900;', FEED)
+         self.assertIn('Bg.registerForTemporalEvent(new Time.Duration(IconFeed.PERIOD))',APP)
+         self.assertIn('Imgw.fetch(method(:onReceive));', FEED.split('class ImgwService')[1])
+-        self.assertIn('IconFeed.intervalGate(IconFeed.IMGW_ATTEMPT,now,Imgw.PERIOD,_woke',FEED)
++        self.assertIn('IconFeed.intervalGate(IconFeed.IMGW_ATTEMPT,now,imgwGap,_woke',FEED)
++    def test_retry_after_failed_or_interrupted_background_attempt(self):
++        tick=FEED.split('function onTemporalEvent()')[1].split('function onReceive')[0]
++        self.assertIn('const RETRY_PERIOD = 295;',FEED)
++        self.assertIn('App.Storage.getValue(Imgw.RETRY_PENDING)==true ? Imgw.RETRY_PERIOD : Imgw.PERIOD',tick)
++        self.assertLess(tick.index('!IconFeed.imgwPaused()'),tick.index('App.Storage.setValue(Imgw.RETRY_PENDING,true)'))
++        self.assertLess(tick.index('App.Storage.setValue(Imgw.RETRY_PENDING,true)'),tick.index('Imgw.fetch('))
++        save=FEED.split('function save(code,data,region)')[1].split('class ImgwService')[0]
++        self.assertLess(save.index('if (code!=200'),save.index('App.Storage.deleteValue(RETRY_PENDING)'))
++        self.assertLess(save.index('publish(pack,now)'),save.index('App.Storage.deleteValue(RETRY_PENDING)'))
+     def test_favorites_key_compatible_and_separate_from_old_gps(self):
+         fn=re.search(r'function area\(\) \{.*?\n    \}',FEED,re.S)[0].replace('choices.size()', 'choices.length')
+         script='let choices; function selected(){return choices;}\n'+fn+'''
