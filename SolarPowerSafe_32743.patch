@@ -1,0 +1,388 @@
+--- a/solar/manifest.xml
++++ b/solar/manifest.xml
+@@ -6,7 +6,7 @@
+         entry="SolarRings7XApp"
+         name="@Strings.AppName"
+         launcherIcon="@Drawables.LauncherIcon"
+-        version="3.27.42"
++        version="3.27.43"
+         minSdkVersion="5.0.0">
+         <iq:products>
+             <iq:product id="fenix7xpro"/>
+--- a/solar/source/SolarForecastRaster.mc
++++ b/solar/source/SolarForecastRaster.mc
+@@ -24,6 +24,10 @@
+                 _a=a; _b=b; _primed=true; _ready=false;
+                 return false;
+             }
++            if(_ready && !_tile.isCached()) {
++                release(); _disabled=true;
++                return false;
++            }
+             if(!_ready) {
+                 if(_tile==null) { _tile=Gfx.createBufferedBitmap({:width=>W,:height=>H}).get(); }
+                 if(_tile==null) { _disabled=true; return false; }
+--- a/solar/source/SolarOwCurrent.mc
++++ b/solar/source/SolarOwCurrent.mc
+@@ -22,8 +22,8 @@
+ }
+ module SolarOwCurrent {
+     const TTL=3600;
+-    var _id=null, _next=0, _saved=null, _observation=null;
+-    function reset() { _id=null; _next=0; _saved=null; _observation=null; }
++    var _id=null, _next=0, _saved=null, _observation=null, _raw=null;
++    function reset() { _id=null; _next=0; _saved=null; _observation=null; _raw=null; }
+     function scaled(v,offset) { return v==3843?null:(v-offset)/10.0; }
+     function decode(text,now) {
+         if(!(text instanceof Lang.String) || text.length()!=27 || !text.substring(0,1).equals("C")) { return null; }
+@@ -57,21 +57,23 @@
+         return a;
+     }
+     function poll(now) {
+-        _next=now+60; _saved=null; _observation=null;
++        _next=now+60;
+         if(_id==null) {
+             var it=Ciq.getComplications();
+-            if(it==null) { return; }
++            if(it==null) { _raw=null; _saved=null; _observation=null; return; }
+             var item=it.next();
+             while(item!=null) {
+                 if(item.longLabel!=null && item.longLabel.equals("Solar Rings Forecast Settings")) { _id=item.complicationId; break; }
+                 item=it.next();
+             }
+         }
+-        if(_id==null) { return; }
+-        var value=Ciq.getComplication(_id);
+-        if(value==null) { _id=null; return; }
+-        _saved=decodeProfile(value.value,now);
+-        if(_saved!=null) { _observation=new SolarOwObservation(_saved); }
++        var value=_id==null?null:Ciq.getComplication(_id);
++        if(value==null) { _id=null; _raw=null; _saved=null; _observation=null; return; }
++        var raw=value.value;
++        if(_observation!=null && raw instanceof Lang.String && _raw!=null && _raw.equals(raw)) { return; }
++        _raw=null; _saved=null; _observation=null;
++        _saved=decodeProfile(raw,now);
++        if(_saved!=null) { _observation=new SolarOwObservation(_saved); _raw=raw; }
+     }
+     function hasLocation(now,garmin) {
+         if(garmin==null || garmin.observationLocationPosition==null || garmin.observationTime==null) { return false; }
+--- a/solar/source/SolarRings7X.mc
++++ b/solar/source/SolarRings7X.mc
+@@ -74,6 +74,7 @@
+     var _railLeft = null, _railRight = null;
+     var _railAllocationDisabled = false;
+     var _lastPaintMinute = -1;
++    var _weatherPairText = null;
+     var _repeatMinute = false;
+ 
+     function initialize() {
+@@ -551,6 +552,11 @@
+                     _clockBitmap = bitmapRef.get();
+                     _clockBitmapLayout = null;
+                     if (_clockBitmap == null) { _clockBitmapDisabled = true; }
++                }
++                if (_clockBitmap != null && _clockBitmapLayout != null && !_clockBitmap.isCached()) {
++                    _clockBitmap = null;
++                    _clockBitmapLayout = null;
++                    _clockBitmapDisabled = true;
+                 }
+                 if (_clockBitmap != null) {
+                     if (_clockBitmapLayout != layout) {
+@@ -1552,9 +1558,22 @@
+     // is <= 229, thermometer warning finishes at x=146.
+     // All candidate fonts/strings are measured BEFORE drawing. No hidden
+     // "ODCZ" label, no collision with battery/separator and no clipping.
++    function pairedWeatherText(current, feels, tenths) {
++        var entry=_weatherPairText;
++        if(entry!=null && entry[0]==current && entry[1]==feels && entry[2]==tenths) {
++            return entry;
++        }
++        var a=current.toFloat().format("%.0f");
++        var b=feels.toFloat().format("%.0f");
++        var precise=tenths ? weatherTenths(current) + "°/" + weatherTenths(feels) + "°" : null;
++        var key=precise==null ? a+"|"+b : precise;
++        var compact=a + "°/" + b + "°";
++        var variants=precise!=null ? [precise,compact] : [a+"° / "+b+"°",compact];
++        _weatherPairText=[current,feels,tenths,key,precise,variants];
++        return _weatherPairText;
++    }
++
+     function drawPairedWeatherTemperatures(dc, current, feels, tenths) {
+-        var a = current.toFloat().format("%.0f");
+-        var b = feels.toFloat().format("%.0f");
+         // Friendly first, tighter fallback for severe weather like -99/-99.
+         // Allocate variants only when the text changed; usually the same
+         // fit is reused on every high-power redraw.
+@@ -1566,8 +1585,8 @@
+         if (requested > 26) { requested = 26; }
+         if (requested < 10) { requested = 10; }
+         var fontStyle = srSetting("fontFaceV36", 0);
+-        var precise = tenths ? weatherTenths(current) + "°/" + weatherTenths(feels) + "°" : null;
+-        var key = precise == null ? a + "|" + b : precise;
++        var text=pairedWeatherText(current,feels,tenths);
++        var key=text[3], precise=text[4];
+         var fit = _footerFitCache;
+         var valid = fit != null && fit[0] == key &&
+                     fit[1] == requested && fit[2] == fontStyle &&
+@@ -1576,8 +1595,7 @@
+             fit = null;
+             // Symmetric notation, no C: -10° / -18°. The compact
+             // -99°/-99° fallback retains a degree sign for both values.
+-            var compact = a + "°/" + b + "°";
+-            var variants = precise != null ? [precise,compact] : [a + "° / " + b + "°",compact];
++            var variants = text[5];
+             for (var i = 0; i < variants.size() && fit == null; i++) {
+                 var value = variants[i];
+                 var minSize = precise != null && i==0 ? 14 : 10;
+@@ -2242,6 +2260,12 @@
+                 rail=[image,-1,-1,-1,false];
+                 if (rightSide) { _railRight=rail; } else { _railLeft=rail; }
+             }
++            if (rail[4] && !rail[0].isCached()) {
++                // A retained SDK object is not proof its pixels still exist.
++                // Don't compete for a new tile on each frame after eviction.
++                _railLeft=null; _railRight=null; _railAllocationDisabled=true;
++                return false;
++            }
+             if (rail[4] && rail[1]==filled && rail[2]==color) {
+                 dc.drawBitmap(x,65,rail[0]);
+                 return true;
+--- a/solar/source/SolarRingsIcon.mc
++++ b/solar/source/SolarRingsIcon.mc
+@@ -24,6 +24,7 @@
+     var _last=0;
+     var _packet=null;
+     var _lastCompared=0;
++    var _raw=null;
+     var _preparedPro=null, _preparedHour=-1, _preparedCount=0;
+     const PRO_BITS=[2048,32,8,2,8192,4,1,16,1024,64];
+     const PRO_KINDS=[3,1,0,6,5,4,7,8,9,10];
+@@ -32,7 +33,7 @@
+     var _windows=[0,0,0,0,0,0];
+     var _hints=[false,false,false,false,false,false];
+ 
+-    function reset() { _id=null; _next=0; _last=0; _packet=null; _lastCompared=0; _preparedPro=null; }
++    function reset() { _id=null; _next=0; _last=0; _packet=null; _lastCompared=0; _preparedPro=null; _raw=null; }
+     function base62(s,start,len) {
+         var n=0;
+         for(var i=start;i<start+len;i++) {
+@@ -87,10 +88,10 @@
+     }
+ 
+     function poll(now) {
+-        _next=now+60; _packet=null; _preparedPro=null;
++        _next=now+60;
+         if(_id==null) {
+             var iter=Ciq.getComplications();
+-            if(iter==null) { return; }
++            if(iter==null) { _packet=null; _raw=null; _preparedPro=null; return; }
+             var item=iter.next();
+             while(item!=null) {
+                 if(item.complicationId!=null && item.longLabel!=null &&
+@@ -101,10 +102,15 @@
+                 item=iter.next();
+             }
+         }
+-        if(_id==null) { return; }
+-        var item=Ciq.getComplication(_id);
+-        if(item==null) { _id=null; return; }
+-        _packet=decode(item.value,now);
++        var found=_id==null?null:Ciq.getComplication(_id);
++        if(found==null) { _id=null; _packet=null; _raw=null; _preparedPro=null; return; }
++        var raw=found.value;
++        // Exact equality only. renderMode still applies freshness, position
++        // and horizon checks; a future-dated/invalid packet is not memoized.
++        if(_packet!=null && raw instanceof Lang.String && _raw!=null && _raw.equals(raw)) { return; }
++        _raw=null; _packet=null; _preparedPro=null;
++        _packet=decode(raw,now);
++        if(_packet!=null) { _raw=raw; }
+     }
+ 
+     function render(dc,now,w) { return renderMode(dc,now,w,false); }
+--- a/solar/tests_provider/test_icon_face.py
++++ b/solar/tests_provider/test_icon_face.py
+@@ -9,7 +9,7 @@
+     @classmethod
+     def setUpClass(cls):
+         mc=MODULE.split('module SolarRingsIcon {',1)[1].rsplit('}',1)[0]
+-        mc=mc.replace('s.length()', 's.length').replace('s instanceof Lang.String', 'typeof s==="string"')
++        mc=mc.replace('s.length()', 's.length').replace('s instanceof Lang.String', 'typeof s==="string"').replace('raw instanceof Lang.String', 'typeof raw==="string"')
+         mc=mc.replace('(now/3600).toNumber()','Math.trunc(now/3600)').replace('(issued/3600).toNumber()','Math.trunc(issued/3600)').replace('((now-stamp)/60).toNumber()','Math.trunc((now-stamp)/60)').replace('glyph[(i*5+1)/8]','glyph[Math.trunc((i*5+1)/8)]')
+         mc=mc.replace('item.longLabel.equals("Solar Rings ICON Weather")','item.longLabel==="Solar Rings ICON Weather"')
+         mc=mc.replace('ALPHABET.find(s.substring(i,i+1))','findChar(s[i])').replace('.size()', '.length')
+--- a/solar/tests_provider/test_ow_temperature_tenths.py
++++ b/solar/tests_provider/test_ow_temperature_tenths.py
+@@ -18,7 +18,7 @@
+ String.prototype.find=function(s){const i=this.indexOf(s); return i<0?null:i};
+ const Gfx={COLOR_WHITE:1,COLOR_TRANSPARENT:0,TEXT_JUSTIFY_CENTER:1,
+   FONT_MEDIUM:20,FONT_SMALL:17,FONT_TINY:12,FONT_XTINY:9};
+-let _footerFitCache=null, _lowMemory=false, output=[];
++let _weatherPairText=null, _footerFitCache=null, _lowMemory=false, output=[];
+ const fieldPixels=()=>26, srSetting=()=>0, vectorFontFor=n=>n;
+ const width=(str,font)=>Math.ceil([...str].reduce((w, c)=>w+("0123456789".includes(c)?0.55:c===" "?0.25:0.31),0)*font);
+ const dc={setColor(){}, getTextDimensions(s,f){return [width(s,f),f]},
+--- a/solar/tests_provider/test_power32742.py
++++ b/solar/tests_provider/test_power32742.py
+@@ -9,7 +9,7 @@
+ Number.prototype.toNumber=function(){return Math.trunc(this)};
+ Array.prototype.size=function(){return this.length};
+ const Gfx={COLOR_BLACK:0,COLOR_TRANSPARENT:-1};
+-let allocations=0,broken=false;
++let allocations=0,broken=false,evicted=false;
+ const mk=(w=280,h=280,ox=0,oy=0)=>{
+  let fg=0,width=1;const ops=[];
+  return {ops,getWidth:()=>w,getHeight:()=>h,
+@@ -20,7 +20,7 @@
+   drawBitmap:(x,y,b)=>{for(const r of b.getDc().ops){const p=r.slice();p[1]+=x;p[2]+=y;if(p[0]==="line"){p[3]+=x;p[4]+=y;}ops.push(p);}}
+  };
+ };
+-Gfx.createBufferedBitmap=({width,height})=>{allocations++; if(broken){throw new Error("no graphics memory")};let dc=mk(width,height);return {get:()=>({getDc:()=>dc})};};
++Gfx.createBufferedBitmap=({width,height})=>{allocations++; if(broken){throw new Error("no graphics memory")};let dc=mk(width,height);return {get:()=>({getDc:()=>dc,isCached:()=>!evicted})};};
+ '''
+ class PowerRelease(unittest.TestCase):
+  def test_rails_and_forecast_cached_output_matches_direct(self):
+@@ -52,6 +52,10 @@
+  A.equal(reuseRail(again,side,3.8,100),true);A.deepEqual(again.ops,direct.ops);
+  const changed=mk();_frameEpoch++;A.equal(reuseRail(changed,side,3.8,101),false);
+ }
++_frameEpoch++;A.equal(reuseRail(mk(),true,3.8,101),true);
++evicted=true;
++const discard=mk();A.equal(reuseRail(discard,true,3.8,100),false);A.equal(discard.ops.length,0);
++A.ok(_railAllocationDisabled);evicted=false;_railAllocationDisabled=false;
+ _railLeft=null; _srFrameSystemStats.freeMemory=30000;A.equal(reuseRail(mk(),false,0,100),false);
+ _srFrameSystemStats.freeMemory=50000;broken=true;A.equal(reuseRail(mk(),false,0,100),false);
+ A.ok(_railAllocationDisabled);broken=false;
+@@ -59,9 +63,10 @@
+ let colors=[0xff0000,0xaaff00,0xffffff];const markerColorForWindow=w=>colors[w];
+ '''+initForecast+'\n'+paint+'''
+ const SolarRingsForecast={paintOrdered};
+-const raster=(()=>{'''+raster+'''
++const newRaster=()=>{'''+raster+'''
+  return {draw,invalidate,release,set:(e)=>{enabled=e}};
+-})();
++};
++const raster=newRaster();
+ raster.set(true);
+ for(let n=1;n<=6;n++)for(const slots of [[0,0,0,0,0,0],[0,0,1,1,2,2],[0,1,2,2,2,2]]) {
+  for(let g=0;g<11;g++)for(const marked of [false,true]){
+@@ -73,6 +78,13 @@
+   let c=mk();A.equal(raster.draw(c,ks,slots,marks,n),true);A.deepEqual(c.ops,b.ops);
+  }
+ }
++const lost=newRaster();lost.set(true);
++A.equal(lost.draw(mk(),[0],[0],[false],1),false);
++A.equal(lost.draw(mk(),[0],[0],[false],1),true);
++evicted=true;const unchanged=mk();const allocated=allocations;
++A.equal(lost.draw(unchanged,[0],[0],[false],1),false);A.equal(unchanged.ops.length,0);
++A.equal(lost.draw(mk(),[0],[0],[false],1),false);A.equal(allocations,allocated);
++evicted=false;
+ raster.release();raster.set(false);
+ const before=allocations;A.equal(raster.draw(mk(),[0],[0],[false],1),false);A.equal(allocations,before);
+ raster.set(true);broken=true;A.equal(raster.draw(mk(),[0],[0],[false],1),false);
+--- /dev/null
++++ b/solar/tests_provider/test_power32743.py
+@@ -0,0 +1,43 @@
++import subprocess, unittest
++from pathlib import Path
++R=Path(__file__).resolve().parents[1]
++def src(s):return (R/'source'/f'{s}.mc').read_text()
++def fn(s,a,b):return s[s.index('    function '+a+'('):s.index('    function '+b+'(')]
++class Power32743(unittest.TestCase):
++ def test_bridge_only_decodes_when_needed_and_recovers(self):
++  for filename,end in [('SolarRingsIcon','render'),('SolarOwCurrent','hasLocation')]:
++   with self.subTest(filename=filename):
++    f=fn(src(filename),'poll',end).replace('raw instanceof Lang.String','typeof raw==="string"')
++    code='''
++const A=require("node:assert/strict");
++String.prototype.equals=function(s){return String(this)===s};
++let _next=0,_id=null,_packet=null,_preparedPro=null,_raw=null,_saved=null,_observation=null;
++let payload="ok",calls=0,exists=true;
++const Ciq={getComplications:()=>({next:()=>exists?{longLabel:"'''+('Solar Rings ICON Weather' if filename=='SolarRingsIcon' else 'Solar Rings Forecast Settings')+'''",complicationId:2}:null}),
++ getComplication:()=>exists?{value:payload}:null};
++const decode=(a,n)=>{calls++;return a==="ok"||a==="new"?[a,n]:null};
++const decodeProfile=decode;
++class SolarOwObservation{constructor(x){this.x=x}}
++'''+f+'''
++const decoded=()=>_packet??_saved;
++poll(100);A.deepEqual(decoded(),["ok",100]);A.equal(calls,1);
++poll(160);A.deepEqual(decoded(),["ok",100]);A.equal(calls,1);
++payload="bad";poll(220);A.equal(decoded(),null);A.equal(calls,2);
++payload="new";poll(280);A.deepEqual(decoded(),["new",280]);A.equal(calls,3);
++exists=false;poll(340);A.equal(decoded(),null);A.equal(_id,null);
++exists=true;poll(400);A.deepEqual(decoded(),["new",400]);A.equal(calls,4);
++'''
++    subprocess.run(['node','-'],input=code,text=True,check=True)
++ def test_unchanged_pulse_and_full_frame_and_expirations(self):
++  face=src('SolarRings7X');fields=src('FieldData')
++  self.assertNotIn('function onPartialUpdate(',face)
++  update=face.split('function onUpdate(',1)[1]
++  self.assertIn('dc.clear()',update)
++  self.assertIn('_frameEpoch += 1',update)
++  self.assertIn('recentHeartRate()',fields)
++  self.assertIn('now<_saved[2] || now-_saved[2]>=TTL',src('SolarOwCurrent'))
++  self.assertIn('!fresh(_packet[2],now,_packet[6])',src('SolarRingsIcon'))
++  self.assertIn('!_clockBitmap.isCached()',face)
++  self.assertIn('!rail[0].isCached()',face)
++  self.assertIn('!_tile.isCached()',src('SolarForecastRaster'))
++if __name__=='__main__':unittest.main()
+--- a/solar/tests_provider/test_v32689_footer.py
++++ b/solar/tests_provider/test_v32689_footer.py
+@@ -12,8 +12,8 @@
+         self.assertNotIn('213 + ((26 - ',block)
+ 
+     def test_combined_readable_temperatures_without_small_label(self):
+-        block=M[M.index('function drawPairedWeatherTemperatures'):M.index('function drawWeather(dc')]
+-        self.assertIn('a + "° / " + b + "°"',block)
++        block=M[M.index('function pairedWeatherText'):M.index('function drawWeather(dc')]
++        self.assertIn('a+"° / "+b+"°"',block)
+         self.assertIn('a + "°/" + b + "°"',block)
+         self.assertIn('var x = 189;',block)
+         self.assertIn('var top = 217;',block)
+--- a/solar/tests_provider/test_v32690_layout.py
++++ b/solar/tests_provider/test_v32690_layout.py
+@@ -14,7 +14,7 @@
+     def test_identity(self):
+         x=ET.fromstring(MANIFEST).find('{http://www.garmin.com/xml/connectiq}application')
+         self.assertEqual(x.attrib['id'],'D1F8E1A4B7FC45BD91E8F0A0959041BF')
+-        self.assertEqual(x.attrib['version'],'3.27.42')
++        self.assertEqual(x.attrib['version'],'3.27.43')
+         self.assertEqual(x.attrib['type'],'watchface')
+ 
+     def test_devices(self):
+--- a/solar/tests_provider/test_v32691_solar_and_pair.py
++++ b/solar/tests_provider/test_v32691_solar_and_pair.py
+@@ -31,7 +31,7 @@
+         self.assertIn('if (location != null) { _srLastSolarLocation = location; }',FIELD)
+ 
+     def test_temperature_line_order(self):
+-        self.assertIn('a + "° / " + b + "°"',MAIN)
++        self.assertIn('a+"° / "+b+"°"',MAIN)
+         self.assertIn('a + "°/" + b + "°"',MAIN)
+         self.assertIn('if (combined)',MAIN)
+         self.assertIn('drawPairedWeatherTemperatures(dc,',MAIN)
+--- a/solar/tests_provider/test_v32692_symmetric_temperature.py
++++ b/solar/tests_provider/test_v32692_symmetric_temperature.py
+@@ -6,10 +6,10 @@
+ class SymmetricDegreeOnlyTemperature(unittest.TestCase):
+     @classmethod
+     def setUpClass(cls):
+-        cls.block = MAIN[MAIN.index('function drawPairedWeatherTemperatures('):MAIN.index('function drawWeather(dc')]
++        cls.block = MAIN[MAIN.index('function pairedWeatherText('):MAIN.index('function drawWeather(dc')]
+ 
+     def test_symmetric_layout_with_degree_signs_both_values(self):
+-        self.assertIn('a + "° / " + b + "°"', self.block)
++        self.assertIn('a+"° / "+b+"°"', self.block)
+         self.assertIn('a + "°/" + b + "°"', self.block)
+         self.assertNotIn('°C', self.block)
+         self.assertNotIn('ODCZ.', self.block)
+--- a/solar/tests_provider/test_v32694_shared_stress_threshold.py
++++ b/solar/tests_provider/test_v32694_shared_stress_threshold.py
+@@ -55,7 +55,7 @@
+ 
+     def test_manifest_still_watch_face_and_same_id(self):
+         m=(ROOT/'manifest.xml').read_text()
+-        self.assertIn('version="3.27.42"',m)
++        self.assertIn('version="3.27.43"',m)
+         self.assertIn('D1F8E1A4B7FC45BD91E8F0A0959041BF',m)
+         self.assertIn('type="watchface"',m)
+         ET.parse(ROOT/'manifest.xml')
