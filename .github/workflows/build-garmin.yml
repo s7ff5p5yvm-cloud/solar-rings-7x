@@ -1,9 +1,9 @@
 # Isolated signing run; does not change the main or test branch.
-name: Solar Rings 3.27.41 + Alerty Meteo 1.3.17 rain countdown
+name: Solar Rings 3.27.42 + Alerty Meteo 1.3.18 battery efficiency
 on:
   workflow_dispatch:
   push:
-    branches: [build-rain-countdown-32741-1317]
+    branches: [build-solar-power-32742-1318]
     paths:
       - '.github/workflows/build-garmin.yml'
       - 'SolarForecastUnderline_v32731.patch'
@@ -20,7 +20,7 @@ on:
       - 'SolarForecastTrend_v32740.patch'
       - 'AlertyMeteo_BackgroundCheck_v1315.patch'
       - 'AlertyMeteo_CountyRefresh_v1316.patch'
-      - 'SolarRainCountdown_32741_1317.patch'
+      - 'SolarPower_32742_1318.patch'
 permissions:
   contents: read
 jobs:
@@ -83,11 +83,11 @@ jobs:
           (cd build && patch --batch -p1 < ../AlertyMeteo_BackgroundCheck_v1315.patch)
           echo 'e5cefed705defb16df8ae6b0b90827469c1c6b3c2a32bfae67313d63b18281fd  AlertyMeteo_CountyRefresh_v1316.patch' | sha256sum -c
           (cd build && patch --batch -p1 < ../AlertyMeteo_CountyRefresh_v1316.patch)
-          echo '3471df5fab4f895a779f7f2f591d88c7485ee189a785217753a14c858f6d32b1  SolarRainCountdown_32741_1317.patch' | sha256sum -c
-          (cd build && patch --batch -p1 < ../SolarRainCountdown_32741_1317.patch)
+          echo '3edf873e7f249e2ef087339faf996447db3bf616c48b17448dea61ca0a674009  SolarPower_32742_1318.patch' | sha256sum -c
+          (cd build && patch --batch -p1 < ../SolarPower_32742_1318.patch)
           (cd build/solar && python3 -m unittest discover -s tests_provider -p 'test_*.py' -v)
-          test -s build/solar/source/SolarRainCountdown.mc
-          (cd build/alerts && python3 -m unittest discover -s tests -p 'test_*.py' -v && node tests/test_icon.cjs && node tests/test_details.cjs && node tests/test_openweather.cjs && node tests/test_countdown_queue.cjs)
+          test -s build/solar/source/SolarForecastRaster.mc
+          (cd build/alerts && python3 -m unittest discover -s tests -p 'test_*.py' -v && node tests/test_icon.cjs && node tests/test_details.cjs && node tests/test_openweather.cjs)
       - name: Install Java
         uses: actions/setup-java@v5
         with:
@@ -110,7 +110,7 @@ jobs:
           trap 'rm -f "$KEY"' EXIT
           printf '%s' "$GARMIN_RELEASE_KEY" | base64 -d > "$KEY"
           mkdir -p dist
-          for spec in "alerts AlertyMeteo_v1317" "solar SolarRings7X_v32741"; do
+          for spec in "alerts AlertyMeteo_v1318" "solar SolarRings7X_v32742"; do
             read -r app output <<< "$spec"
             typecheck=(-l 0)
             monkeyc "${typecheck[@]}" -f "build/$app/monkey.jungle" -d fenix7xpro -o "dist/$output.prg" -y "$KEY" -O 2
@@ -121,7 +121,7 @@ jobs:
           sha256sum dist/*.prg dist/*.iq > dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Solar_Countdown_32741_1317_READY
+          name: Solar_Power_32742_1318_READY
           path: |
             dist/*.prg
             dist/*.iq
