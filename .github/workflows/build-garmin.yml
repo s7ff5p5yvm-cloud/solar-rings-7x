@@ -1,9 +1,9 @@
 # Isolated signing run; does not change the main or test branch.
-name: Solar Rings 3.27.42 + Alerty Meteo 1.3.18 battery efficiency
+name: Solar Rings 3.27.43 safe battery optimization
 on:
   workflow_dispatch:
   push:
-    branches: [build-solar-power-32742-1318]
+    branches: [build-solar-safe-power-32743]
     paths:
       - '.github/workflows/build-garmin.yml'
       - 'SolarForecastUnderline_v32731.patch'
@@ -21,6 +21,7 @@ on:
       - 'AlertyMeteo_BackgroundCheck_v1315.patch'
       - 'AlertyMeteo_CountyRefresh_v1316.patch'
       - 'SolarPower_32742_1318.patch'
+      - 'SolarPowerSafe_32743.patch'
 permissions:
   contents: read
 jobs:
@@ -85,6 +86,8 @@ jobs:
           (cd build && patch --batch -p1 < ../AlertyMeteo_CountyRefresh_v1316.patch)
           echo '3edf873e7f249e2ef087339faf996447db3bf616c48b17448dea61ca0a674009  SolarPower_32742_1318.patch' | sha256sum -c
           (cd build && patch --batch -p1 < ../SolarPower_32742_1318.patch)
+          echo '949a2e68580313af3458631ce7ac1cdffe6d7e1418f74ac98827b008906a3ee9  SolarPowerSafe_32743.patch' | sha256sum -c
+          (cd build && patch --batch -p1 < ../SolarPowerSafe_32743.patch)
           (cd build/solar && python3 -m unittest discover -s tests_provider -p 'test_*.py' -v)
           test -s build/solar/source/SolarForecastRaster.mc
           (cd build/alerts && python3 -m unittest discover -s tests -p 'test_*.py' -v && node tests/test_icon.cjs && node tests/test_details.cjs && node tests/test_openweather.cjs)
@@ -98,7 +101,7 @@ jobs:
         with:
           sdk-version: '9.3.0'
           install-devices: 'true'
-      - name: Sign both applications with the existing Garmin release key
+      - name: Sign Solar Rings with the existing Garmin release key
         env:
           GARMIN_RELEASE_KEY: ${{ secrets.CONNECTIQ_DEVELOPER_KEY_BASE64 }}
         shell: bash
@@ -110,7 +113,7 @@ jobs:
           trap 'rm -f "$KEY"' EXIT
           printf '%s' "$GARMIN_RELEASE_KEY" | base64 -d > "$KEY"
           mkdir -p dist
-          for spec in "alerts AlertyMeteo_v1318" "solar SolarRings7X_v32742"; do
+          for spec in "solar SolarRings7X_v32743"; do
             read -r app output <<< "$spec"
             typecheck=(-l 0)
             monkeyc "${typecheck[@]}" -f "build/$app/monkey.jungle" -d fenix7xpro -o "dist/$output.prg" -y "$KEY" -O 2
@@ -121,7 +124,7 @@ jobs:
           sha256sum dist/*.prg dist/*.iq > dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Solar_Power_32742_1318_READY
+          name: Solar_Safe_Power_32743_READY
           path: |
             dist/*.prg
             dist/*.iq
