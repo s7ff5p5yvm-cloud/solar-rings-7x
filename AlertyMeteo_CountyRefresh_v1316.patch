@@ -1,0 +1,282 @@
+--- a/alerts/manifest.xml
++++ b/alerts/manifest.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="UTF-8"?>
+ <iq:manifest xmlns:iq="http://www.garmin.com/xml/connectiq" version="3">
+-  <iq:application id="25FF4104A5F7475780B7E767B391F23D" type="watch-app" entry="ImgwApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.3.15" minSdkVersion="5.0.0">
++  <iq:application id="25FF4104A5F7475780B7E767B391F23D" type="watch-app" entry="ImgwApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.3.16" minSdkVersion="5.0.0">
+     <iq:products><iq:product id="fenix7xpro"/><iq:product id="fenix7xpronowifi"/></iq:products>
+     <iq:permissions><iq:uses-permission id="Communications"/><iq:uses-permission id="Background"/><iq:uses-permission id="ComplicationPublisher"/><iq:uses-permission id="Positioning"/></iq:permissions>
+     <iq:languages><iq:language>pol</iq:language><iq:language>eng</iq:language></iq:languages>
+--- a/alerts/source/ImgwApp.mc
++++ b/alerts/source/ImgwApp.mc
+@@ -81,7 +81,7 @@
+         }
+         _v.centered(dc,162,font,result,Gfx.COLOR_WHITE);
+         _v.centered(dc,190,font,IconFeed.imgwPaused()?"Pauza: tryb snu":"Pauza: nie",Gfx.COLOR_LT_GRAY);
+-        _v.centered(dc,217,font,"Alerty Meteo 1.3.15",Gfx.COLOR_LT_GRAY);
++        _v.centered(dc,217,font,"Alerty Meteo 1.3.16",Gfx.COLOR_LT_GRAY);
+     }
+ }
+ 
+@@ -164,7 +164,7 @@
+         try {
+             var c=App.Storage.getValue(Imgw.KEY), area=Imgw.area();
+             if (area!=null && c!=null && c[0].equals(area)) { _cache=c; }
+-            Imgw.publish(_cache,Time.now().value());
++            Imgw.publish(Imgw.badgeCache(_cache),Time.now().value());
+         } catch (e) { }
+     }
+     function refreshAction() {
+@@ -264,7 +264,7 @@
+     function onReceive(code,data) {
+         _busy=false;
+         if (!_region.equals(Imgw.area())) { _last=0; refresh(); return; }
+-        try { _failed=!Imgw.save(code,data,_region,null); } catch (e) { _failed=true; }
++        try { _failed=!Imgw.save(code,data,_region); } catch (e) { _failed=true; }
+         load();
+         flash(_failed?"Błąd pobrania IMGW":"IMGW odświeżone");
+         Ui.requestUpdate();
+--- a/alerts/source/ImgwFeed.mc
++++ b/alerts/source/ImgwFeed.mc
+@@ -175,6 +175,73 @@
+             :responseType=>Com.HTTP_RESPONSE_CONTENT_TYPE_JSON},callback);
+     }
+ 
++    const BG_KEY = "imgw-county-badge-v1";
++    const FULL_STAMP = "imgw-full-stamp-v1";
++
++    function badgeCache(full) {
++        try {
++            var brief=App.Storage.getValue(BG_KEY);
++            if (brief!=null && brief[0].equals(area()) && (full==null || brief[1]>full[1])) {
++                return brief;
++            }
++        } catch(e) { }
++        return full;
++    }
++
++    function fetchCounty(county,callback) {
++        Com.makeWebRequest(URL+"/teryt/"+county,null,{:method=>Com.HTTP_REQUEST_METHOD_GET,
++            :responseType=>Com.HTTP_RESPONSE_CONTENT_TYPE_JSON},callback);
++    }
++
++    // Consume a single county response. Keep only the strongest/latest expiry
++    // per class. No descriptions, TERYT arrays or raw response survive a callback.
++    function collectCounty(data,county,now,groups) {
++        if (data instanceof Lang.Dictionary && data.size()==1) {
++            var msg=data["message"];
++            // The upstream sometimes double-escapes the Polish characters.
++            return msg instanceof Lang.String && msg.find("Nie znaleziono ostrze")==0 &&
++                msg.find(" dla podanego terytu")!=null &&
++                msg.find(" dla podanego terytu")+" dla podanego terytu".length()==msg.length();
++        }
++        if (!(data instanceof Lang.Array) || data.size()>350) { return false; }
++        var best={};
++        for (var i=0;i<data.size();i++) {
++            var a=data[i];
++            if (!(a instanceof Lang.Dictionary) || !(a["teryt"] instanceof Lang.Array)) { return false; }
++            var areas=a["teryt"], applies=false;
++            for (var k=0;k<areas.size();k++) {
++                if (areas[k]!=null && areas[k].toString().equals(county)) { applies=true; break; }
++            }
++            if (!applies) { return false; } // don't accept a silently unfiltered response
++            var id=a["id"], stamp=epoch(a["opublikowano"],false);
++            if (!(id instanceof Lang.String) || stamp==null) { return false; }
++            var older=best[id];
++            if (older==null || stamp>=older[0]) { best[id]=[stamp,i]; }
++        }
++        var ids=best.keys();
++        for (var i=0;i<ids.size();i++) {
++            var a=data[best[ids[i]][1]], name=a["nazwa_zdarzenia"];
++            var start=epoch(a["obowiazuje_od"],false), stop=epoch(a["obowiazuje_do"],true);
++            var level=a["stopien"]==null ? null : a["stopien"].toString().toNumber();
++            if (!(name instanceof Lang.String) || start==null || stop==null || stop<=start ||
++                level==null || level<1 || level>3) { return false; }
++            if (stop>now && start<=now+WINDOW) { ImgwBadge.add(groups,name,level,stop); }
++        }
++        return true;
++    }
++
++    function saveCountyBadge(region,started,groups) {
++        if (!region.equals(area())) { return false; }
++        var now=Time.now().value(), fresh=App.Storage.getValue(FULL_STAMP);
++        if (fresh!=null && fresh[0].equals(region) && fresh[1]>=started) {
++            // The newer foreground result is already available to the face.
++            return true;
++        }
++        var pack=[region,now,[],groups];
++        App.Storage.setValue(BG_KEY,pack);
++        return publish(pack,now);
++    }
++
+     function bodyKey(slot) { return "imgw-body-"+slot.toString(); }
+ 
+     // Main snapshot stays small. Long text is kept under a separate key
+@@ -206,7 +273,7 @@
+         return [row[4],row[4].length()<433];
+     }
+ 
+-    function save(code,data,region,backgroundAt) {
++    function save(code,data,region) {
+         if (code!=200 || region==null || !region.equals(area())) { return false; }
+         var now=Time.now().value();
+         var pack=normalize(data,region,now);
+@@ -215,8 +282,8 @@
+         if (!region.equals(area())) { return false; }
+         App.Storage.setValue(KEY,pack);
+         var published=publish(pack,now);
+-        if (backgroundAt!=null) { markBackground(backgroundAt,published?2000:2001); }
+         try {
++            if (published) { App.Storage.setValue(FULL_STAMP,[region,now]); }
+             App.Storage.deleteValue(RETRY_PENDING);
+         } catch (e) { }
+         return true;
+@@ -225,7 +292,7 @@
+ 
+ (:background)
+ class ImgwService extends Sys.ServiceDelegate {
+-    var _bgAt, _region, _imgwOk, _iconJob, _run, _woke, _owForecastOk;
++    var _bgAt, _region, _counties, _countyIndex, _groups, _imgwOk, _iconJob, _run, _woke, _owForecastOk;
+     function initialize() { ServiceDelegate.initialize(); }
+     function onTemporalEvent() {
+         _bgAt=null;
+@@ -243,18 +310,41 @@
+                 _bgAt=now;
+                 Imgw.markBackground(now,0);
+                 _region=Imgw.area();
+-                Imgw.fetch(method(:onReceive));
++                _counties=Imgw.selected();
++                _countyIndex=0;
++                _groups={};
++                Imgw.fetchCounty(_counties[_countyIndex],method(:onReceiveCounty));
+                 return;
+             }
+         } catch (e) { if (_bgAt!=null) { Imgw.markBackground(_bgAt,2004); } }
+         startIcon();
+     }
+-    function onReceive(code,data) {
++    function onReceiveCounty(code,data) {
++        var result=code;
+         try {
+-            _imgwOk=Imgw.save(code,data,_region,_bgAt);
+-            if (!_imgwOk) { Imgw.markBackground(_bgAt,code==200?2002:code); }
+-        } catch (e) { Imgw.markBackground(_bgAt,2003); }
+-        data=null;
++            if (code==200) {
++                var ok=_region.equals(Imgw.area()) &&
++                    Imgw.collectCounty(data,_counties[_countyIndex],_bgAt,_groups);
++                data=null;
++                if (!ok) { result=2002; }
++                else {
++                    _countyIndex++;
++                    if (_countyIndex<_counties.size()) {
++                        result=2004;
++                        Imgw.fetchCounty(_counties[_countyIndex],method(:onReceiveCounty));
++                        return;
++                    }
++                    result=2003;
++                    _imgwOk=Imgw.saveCountyBadge(_region,_bgAt,_groups);
++                    result=_imgwOk?2000:2001;
++                    if (_imgwOk) { App.Storage.deleteValue(Imgw.RETRY_PENDING); }
++                }
++            }
++        } catch (e) {
++            if (result==200) { result=2003; }
++        }
++        data=null; _groups=null; _counties=null;
++        Imgw.markBackground(_bgAt,result);
+         startIcon();
+     }
+     function startIcon() {
+--- a/alerts/tests/test_favorites_only.py
++++ b/alerts/tests/test_favorites_only.py
+@@ -18,15 +18,15 @@
+         self.assertIn('return ["1261","1206"];',FEED)
+         self.assertIn('const PERIOD = 900;', FEED)
+         self.assertIn('Bg.registerForTemporalEvent(new Time.Duration(IconFeed.PERIOD))',APP)
+-        self.assertIn('Imgw.fetch(method(:onReceive));', FEED.split('class ImgwService')[1])
++        self.assertIn('Imgw.fetchCounty(_counties[_countyIndex],method(:onReceiveCounty));', FEED.split('class ImgwService')[1])
+         self.assertIn('IconFeed.intervalGate(IconFeed.IMGW_ATTEMPT,now,imgwGap,_woke',FEED)
+     def test_retry_after_failed_or_interrupted_background_attempt(self):
+         tick=FEED.split('function onTemporalEvent()')[1].split('function onReceive')[0]
+         self.assertIn('const RETRY_PERIOD = 295;',FEED)
+         self.assertIn('App.Storage.getValue(Imgw.RETRY_PENDING)==true ? Imgw.RETRY_PERIOD : Imgw.PERIOD',tick)
+         self.assertLess(tick.index('!IconFeed.imgwPaused()'),tick.index('App.Storage.setValue(Imgw.RETRY_PENDING,true)'))
+-        self.assertLess(tick.index('App.Storage.setValue(Imgw.RETRY_PENDING,true)'),tick.index('Imgw.fetch('))
+-        save=FEED.split('function save(code,data,region,backgroundAt)')[1].split('class ImgwService')[0]
++        self.assertLess(tick.index('App.Storage.setValue(Imgw.RETRY_PENDING,true)'),tick.index('Imgw.fetchCounty('))
++        save=FEED.split('function save(code,data,region)')[1].split('class ImgwService')[0]
+         self.assertLess(save.index('if (code!=200'),save.index('App.Storage.deleteValue(RETRY_PENDING)'))
+         self.assertLess(save.index('var published=publish(pack,now)'),save.index('App.Storage.deleteValue(RETRY_PENDING)'))
+     def test_schedule_install_and_update_repair(self):
+@@ -36,8 +36,8 @@
+         self.assertIn("Bg.getTemporalEventRegisteredTime()",scheduler)
+         self.assertNotIn("deleteTemporalEvent",scheduler)
+     def test_background_result_survives_manual_refresh(self):
+-        self.assertIn("Imgw.save(code,data,_region,null)",APP)
+-        self.assertIn("if (backgroundAt!=null) { markBackground(backgroundAt,published?2000:2001); }",FEED)
++        self.assertIn("Imgw.save(code,data,_region)",APP)
++        self.assertIn("Imgw.markBackground(_bgAt,result);",FEED)
+         self.assertIn("Imgw.markBackground(now,0);",FEED)
+         self.assertIn("Bg.getLastTemporalEventTime()",APP)
+     def test_favorites_key_compatible_and_separate_from_old_gps(self):
+--- /dev/null
++++ b/alerts/tests/test_imgw_county.py
+@@ -0,0 +1,56 @@
++import json
++import re
++import subprocess
++import unittest
++from pathlib import Path
++
++ROOT=Path(__file__).resolve().parents[1]
++FEED=(ROOT/"source/ImgwFeed.mc").read_text()
++APP=(ROOT/"source/ImgwApp.mc").read_text()
++
++class CountyFeed(unittest.TestCase):
++    def test_request_is_local_and_single(self):
++        fetch=FEED.split("function fetchCounty(")[1].split("function collectCounty(")[0]
++        self.assertIn('URL+"/teryt/"+county',fetch)
++        service=FEED.split("class ImgwService")[1].split("function startIcon()")[0]
++        self.assertNotIn("Imgw.fetch(",service)
++        self.assertIn("Imgw.fetchCounty(_counties[_countyIndex]",service)
++        self.assertLess(service.index("data=null;"),service.index("_countyIndex++"))
++        self.assertLess(service.index("_countyIndex<_counties.size()"),service.index("Imgw.saveCountyBadge("))
++        self.assertLess(service.index("Imgw.saveCountyBadge("),service.index("App.Storage.deleteValue(Imgw.RETRY_PENDING)"))
++        self.assertIn("Imgw.fetch(method(:onReceive))",APP)
++        self.assertIn("Imgw.publish(Imgw.badgeCache(_cache)",APP)
++
++    def test_response_parser_on_small_batches_and_errors(self):
++        fn=FEED.split("    function collectCounty")[1].split("    function saveCountyBadge")[0]
++        fn="function collectCounty"+fn
++        fn=fn.replace("data instanceof Lang.Dictionary","data && data.constructor===Object").replace("data.size()","Object.keys(data).length",1)
++        fn=fn.replace("data instanceof Lang.Array","Array.isArray(data)").replace('a instanceof Lang.Dictionary','a && a.constructor===Object')
++        fn=fn.replace('a["teryt"] instanceof Lang.Array','Array.isArray(a["teryt"])').replace("instanceof Lang.String"," instanceof StringPrimitive")
++        fn=fn.replace("msg  instanceof StringPrimitive",'typeof msg==="string"').replace("id  instanceof StringPrimitive",'typeof id==="string"').replace("name  instanceof StringPrimitive",'typeof name==="string"')
++        fn=fn.replace("best.keys()","Object.keys(best)").replace(".size()",".length").replace(".length()",".length")
++        self.assertNotIn("StringPrimitive",fn)
++        script="""
++        const assert=require('node:assert/strict');
++        String.prototype.find=function(s){const i=this.indexOf(s);return i<0?null:i};
++        String.prototype.equals=function(s){return String(this)===s};
++        String.prototype.toNumber=function(){const n=Number(this);return Number.isInteger(n)?n:null};
++        const WINDOW=43200, epoch=(n)=>Number.isInteger(n)?n:null;
++        const ImgwBadge={add:(g,k,l,t)=>g[k+':'+l]=Math.max(g[k+':'+l]||0,t)};
++        """+fn+"""
++        let g={};
++        const a={id:"bulletin",teryt:["1261","1206"],opublikowano:20,obowiazuje_od:30,obowiazuje_do:1800,stopien:"1",nazwa_zdarzenia:"Oblodzenie"};
++        assert.equal(collectCounty([a],"1261",100,g),true);
++        assert.equal(collectCounty([a],"1206",100,g),true);
++        assert.deepEqual(g,{"Oblodzenie:1":1800});
++        assert.equal(collectCounty([a],"2011",100,{}),false);
++        assert.equal(collectCounty([{...a,stopien:0}],"1261",100,{}),false);
++        assert.equal(collectCounty({message:"maintenance"},"1261",100,{}),false);
++        assert.equal(collectCounty({message:"Nie znaleziono ostrze\\\\u017ce\\\\u0144 dla podanego terytu"},"1261",100,{}),true);
++        assert.equal(collectCounty({message:"Nie znaleziono ostrzeżeń dla podanego terytu"},"1261",100,{}),true);
++        assert.equal(collectCounty([],"1261",100,{}),true);
++        g={};
++        assert.equal(collectCounty([a,{...a,opublikowano:21,obowiazuje_do:1500,stopien:2}],"1261",100,g),true);
++        assert.deepEqual(g,{"Oblodzenie:2":1500});
++        """
++        subprocess.run(["node","-"],input=script,text=True,check=True)
