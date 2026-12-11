@@ -1,0 +1,728 @@
+--- a/alerts/manifest.xml
++++ b/alerts/manifest.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="UTF-8"?>
+ <iq:manifest xmlns:iq="http://www.garmin.com/xml/connectiq" version="3">
+-  <iq:application id="25FF4104A5F7475780B7E767B391F23D" type="watch-app" entry="ImgwApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.3.16" minSdkVersion="5.0.0">
++  <iq:application id="25FF4104A5F7475780B7E767B391F23D" type="watch-app" entry="ImgwApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.3.18" minSdkVersion="5.0.0">
+     <iq:products><iq:product id="fenix7xpro"/><iq:product id="fenix7xpronowifi"/></iq:products>
+     <iq:permissions><iq:uses-permission id="Communications"/><iq:uses-permission id="Background"/><iq:uses-permission id="ComplicationPublisher"/><iq:uses-permission id="Positioning"/></iq:permissions>
+     <iq:languages><iq:language>pol</iq:language><iq:language>eng</iq:language></iq:languages>
+--- a/alerts/resources/settings/settings.xml
++++ b/alerts/resources/settings/settings.xml
+@@ -3,6 +3,7 @@
+     <settingConfig type="list">
+       <listEntry value="0">@Strings.forecastProviderV133Icon</listEntry>
+       <listEntry value="1">@Strings.forecastProviderV133OW</listEntry>
++      <listEntry value="2">@Strings.forecastProviderV133Garmin</listEntry>
+     </settingConfig>
+   </setting>
+   <setting propertyKey="@Properties.owApiKeyV133" title="@Strings.owApiKeyV133Title">
+--- a/alerts/resources/strings.xml
++++ b/alerts/resources/strings.xml
+@@ -2,6 +2,7 @@
+   <string id="forecastProviderV133Title">Źródło dodatkowej prognozy 3 h</string>
+   <string id="forecastProviderV133Icon">ICON-EU (domyślne)</string>
+   <string id="forecastProviderV133OW">OpenWeather One Call 4.0</string>
++  <string id="forecastProviderV133Garmin">Garmin (bez dodatkowych pobrań)</string>
+   <string id="owApiKeyV133Title">OpenWeather: klucz API</string>
+   <string id="possibleEnabledV131Title">Większy opad przy niższej szansie</string>
+   <string id="possibleChanceV131Title">Większy opad: minimalna szansa</string>
+--- a/alerts/source/ForecastDetails.mc
++++ b/alerts/source/ForecastDetails.mc
+@@ -252,25 +252,27 @@
+ 
+ class ForecastDetails extends Ui.View {
+     const PAGE_SIZE=4;
+-    var _garmin, _icon, _source, _hour, _page, _metrics, _chances, _ow, _owStatus, _fetched, _windG, _prefs;
++    var _localOnly, _garmin, _icon, _source, _hour, _page, _metrics, _chances, _ow, _owStatus, _fetched, _windG, _prefs;
+     function initialize() {
+         View.initialize();
+         _garmin=[-1,-1,-1]; _icon=[-1,-1,-1];
+         _metrics=[null,null,null]; _chances=[null,null,null]; _windG=[null,null,null];
+-        _source=0; _hour=0; _page=0; _ow=false; _owStatus=0; _fetched=null;
++        _localOnly=false; _source=0; _hour=0; _page=0; _ow=false; _owStatus=0; _fetched=null;
+     }
+     function onShow() {
+         var now=Time.now().value();
+         _prefs=ForecastPrefs.read();
++        _localOnly=App.Properties.getValue("forecastProviderV133")==2;
++        if(_localOnly) { _source=1; }
+         try {
+             var packet=App.Storage.getValue(IconFeed.DETAILS);
+             _ow=OpenWeatherFeed.selected(); _owStatus=0; _fetched=null;
+             _icon=[-1,-1,-1]; _metrics=[null,null,null];
+-            var place=IconFeed.location(now);
++            var place=_localOnly?null:IconFeed.location(now);
+             if(_ow) {
+                 _owStatus=!OpenWeatherFeed.ready()?5:place==null?6:App.Storage.getValue(OpenWeatherFeed.STATUS);
+             }
+-            if(packet instanceof Lang.String && packet.length()==31 &&
++            if(!_localOnly && packet instanceof Lang.String && packet.length()==31 &&
+                (packet.substring(0,1).equals("O") || packet.substring(0,1).equals("P"))==_ow && _owStatus!=5) {
+                 _icon=ForecastRead.icon(packet,now,place);
+                 _metrics=ForecastRead.measures(packet,App.Storage.getValue(IconFeed.METRICS),now,_icon);
+@@ -347,6 +349,7 @@
+         return rows;
+     }
+     function switchSource() {
++        if(_localOnly) { return; }
+         _source=1-_source;
+         _page=0;
+         Ui.requestUpdate();
+@@ -384,7 +387,7 @@
+         var page=rows.size()>PAGE_SIZE ?
+             (_page+1).toString()+"/"+((rows.size()+PAGE_SIZE-1)/PAGE_SIZE).toString()+" · " : "";
+         line(dc,219,page+"UP/DOWN",Gfx.FONT_XTINY,Gfx.COLOR_LT_GRAY);
+-        line(dc,243,"START: źródło",Gfx.FONT_XTINY,Gfx.COLOR_LT_GRAY);
++        line(dc,243,_localOnly?"Pogoda dodatkowa wyłączona":"START: źródło",Gfx.FONT_XTINY,Gfx.COLOR_LT_GRAY);
+     }
+ }
+ class ForecastDetailsKeys extends Ui.BehaviorDelegate {
+--- a/alerts/source/ImgwApp.mc
++++ b/alerts/source/ImgwApp.mc
+@@ -81,7 +81,7 @@
+         }
+         _v.centered(dc,162,font,result,Gfx.COLOR_WHITE);
+         _v.centered(dc,190,font,IconFeed.imgwPaused()?"Pauza: tryb snu":"Pauza: nie",Gfx.COLOR_LT_GRAY);
+-        _v.centered(dc,217,font,"Alerty Meteo 1.3.16",Gfx.COLOR_LT_GRAY);
++        _v.centered(dc,217,font,"Alerty Meteo 1.3.18",Gfx.COLOR_LT_GRAY);
+     }
+ }
+ 
+--- a/alerts/source/ImgwFeed.mc
++++ b/alerts/source/ImgwFeed.mc
+@@ -351,6 +351,9 @@
+         try {
+             ForecastPrefs.publish(false);
+             OpenWeatherFeed.syncSource();
++            // Garmin mode uses its local weather cache, while IMGW and Garmin
++            // filter publication still run on the established schedule above.
++            if(App.Properties.getValue("forecastProviderV133")==2) { Bg.exit(_imgwOk); return; }
+             var now=Time.now().value();
+             if(OpenWeatherFeed.selected()) {
+                 _iconJob=OpenWeatherFeed.fetch(now,method(:onOpenWeatherForecast));
+@@ -363,7 +366,7 @@
+     }
+     function onIconMeta(code,data) {
+         try {
+-            if (!OpenWeatherFeed.selected() && code==200 && IconFeed.metadataHealthy(data)) {
++            if (App.Properties.getValue("forecastProviderV133")!=2 && !OpenWeatherFeed.selected() && code==200 && IconFeed.metadataHealthy(data)) {
+                 App.Storage.setValue(IconFeed.META_BAD,false);
+                 var now=Time.now().value();
+                 _run=IconFeed.modelRun(data,now);
+@@ -388,7 +391,7 @@
+     }
+     function onIconForecast(code,data) {
+         var ok=false;
+-        try { if(!OpenWeatherFeed.selected()) { ok=IconFeed.save(code,data,_iconJob,_run); } } catch (e) { }
++        try { if(App.Properties.getValue("forecastProviderV133")!=2 && !OpenWeatherFeed.selected()) { ok=IconFeed.save(code,data,_iconJob,_run); } } catch (e) { }
+         Bg.exit(_imgwOk || ok);
+     }
+ }
+--- a/alerts/source/OpenWeatherFeed.mc
++++ b/alerts/source/OpenWeatherFeed.mc
+@@ -52,10 +52,16 @@
+         }
+     }
+     function syncSource() {
+-        var expected=selected()?1:0, previous=App.Storage.getValue(SOURCE);
++        var provider=App.Properties.getValue("forecastProviderV133");
++        var expected=provider==1 || provider==2 ? provider : 0;
++        var previous=App.Storage.getValue(SOURCE);
+         if(previous==expected || (previous==null && expected==0)) { syncFilter(); return; }
+         clearForecast();
+         App.Storage.setValue(SOURCE,expected);
++        // A deliberate source change is not a retry. Do not retain the old wait.
++        App.Storage.deleteValue(ATTEMPT);
++        App.Storage.deleteValue(IconFeed.META_ATTEMPT);
++        App.Storage.deleteValue(IconFeed.FORECAST_ATTEMPT);
+         App.Storage.deleteValue(STATUS);
+     }
+     function settingsChanged() {
+--- /dev/null
++++ b/alerts/tests/test_power_provider.py
+@@ -0,0 +1,43 @@
++import re, subprocess, unittest
++from pathlib import Path
++R=Path(__file__).resolve().parents[1]
++def src(s):return (R/'source'/f'{s}.mc').read_text()
++def fn(s,name,nextname): return s[s.index('    function '+name+'('):s.index('    function '+nextname+'(')]
++class PowerProvider(unittest.TestCase):
++ def test_background_queue_and_source_migration(self):
++  bridge=fn(src('OpenWeatherFeed'),'syncSource','settingsChanged')
++  queue=fn(src('ImgwFeed'),'startIcon','onOpenWeatherForecast')
++  code=r'''
++const A=require('node:assert/strict');
++let provider=0, store=new Map(), actions=[], wake=false;
++const App={Properties:{getValue:()=>provider},Storage:{getValue:k=>store.get(k)??null,
++ setValue:(k,v)=>store.set(k,v),deleteValue:k=>store.delete(k)}};
++const SOURCE="source",STATUS="status",ATTEMPT="ow";
++const clearForecast=()=>actions.push("clear");const syncFilter=()=>actions.push("filter");
++const selected=()=>provider===1;
++const ForecastPrefs={publish:()=>actions.push("filters")},Bg={exit:ok=>actions.push(["exit",ok])};
++const Time={now:()=>({value:()=>1000})},method=()=>null;
++const _woke=false,_imgwOk=true;
++let _iconJob=null,_run=null;
++const IconFeed={META_ATTEMPT:"meta",FORECAST_ATTEMPT:"icon",metadata:()=>{actions.push("ICON");return {}},
++ metadataHealthy:()=>true, modelRun:()=>900, forecast:()=>{actions.push("ICON callback");return true}};
++const OpenWeatherFeed={selected,syncSource,fetch:()=>{actions.push("OW");return {}}};
++'''+bridge+re.sub(r'method\(:\w+\)','method()',queue)+r'''
++startIcon();A.deepEqual(actions,["filters","filter","ICON"]);
++actions=[];provider=1;store.set("ow",999);startIcon();
++A.deepEqual(actions,["filters","clear","OW"]);A.ok(!store.has("ow"));
++actions=[];provider=2;startIcon();
++A.deepEqual(actions,["filters","clear",["exit",true]]);
++actions=[];startIcon();A.deepEqual(actions,["filters","filter",["exit",true]]);
++actions=[];onIconMeta(200,{});A.deepEqual(actions,[["exit",true]]);
++actions=[];provider=0;store.set("meta",999);startIcon();
++A.deepEqual(actions,["filters","clear","ICON"]);A.ok(!store.has("meta"));
++'''
++  subprocess.run(['node','-'],input=code,text=True,check=True)
++ def test_automatic_imgw_unchanged(self):
++  s=src('ImgwFeed')
++  self.assertIn('Imgw.fetchCounty(_counties[_countyIndex]',s)
++  self.assertIn('Imgw.saveCountyBadge(_region,_bgAt,_groups)',s)
++  self.assertIn('const PERIOD = 900;',s)
++  self.assertNotIn('forecastProviderV133',fn(s,'onTemporalEvent','startIcon'))
++if __name__=='__main__':unittest.main()
+--- a/solar/manifest.xml
++++ b/solar/manifest.xml
+@@ -6,7 +6,7 @@
+         entry="SolarRings7XApp"
+         name="@Strings.AppName"
+         launcherIcon="@Drawables.LauncherIcon"
+-        version="3.27.40"
++        version="3.27.42"
+         minSdkVersion="5.0.0">
+         <iq:products>
+             <iq:product id="fenix7xpro"/>
+--- /dev/null
++++ b/solar/source/SolarForecastRaster.mc
+@@ -0,0 +1,43 @@
++using Toybox.Graphics as Gfx;
++
++// Verified fixed box for both single-height and stacked forecast glyphs.
++// The right strip touches neither date nor age, and rail pixels at
++// y128..159 are x<10/x>270. Never reuse the screen's previous framebuffer.
++module SolarForecastRaster {
++    const X=212, Y=128, W=56, H=32;
++    var enabled=false;
++    var _tile=null, _disabled=false;
++    var _a=-1, _b=-1, _primed=false, _ready=false;
++
++    function invalidate() { _a=-1; _b=-1; _primed=false; _ready=false; }
++    function release() { _tile=null; invalidate(); }
++    function draw(dc,kinds,windows,marks,count) {
++        if(!enabled || _disabled || count<=0) { return false; }
++        var a=0, b=0;
++        var visible=count>6?6:count;
++        for(var i=0;i<visible;i++) {
++            var key=1+kinds[i]+16*windows[i]+(marks[i]?64:0);
++            if(i<3) { a=(a<<7)|key; } else { b=(b<<7)|key; }
++        }
++        try {
++            if(!_primed || a!=_a || b!=_b) {
++                _a=a; _b=b; _primed=true; _ready=false;
++                return false;
++            }
++            if(!_ready) {
++                if(_tile==null) { _tile=Gfx.createBufferedBitmap({:width=>W,:height=>H}).get(); }
++                if(_tile==null) { _disabled=true; return false; }
++                var out=_tile.getDc();
++                out.setColor(Gfx.COLOR_BLACK,Gfx.COLOR_BLACK);
++                out.clear();
++                SolarRingsForecast.paintOrdered(out,kinds,windows,marks,count,X,Y);
++                _ready=true;
++            }
++            dc.drawBitmap(X,Y,_tile);
++            return true;
++        } catch(e) {
++            release(); _disabled=true;
++            return false;
++        }
++    }
++}
+--- a/solar/source/SolarRings7X.mc
++++ b/solar/source/SolarRings7X.mc
+@@ -71,6 +71,10 @@
+     var _clockLayoutCache;
+     var _weatherBitmapId;
+     var _weatherBitmap;
++    var _railLeft = null, _railRight = null;
++    var _railAllocationDisabled = false;
++    var _lastPaintMinute = -1;
++    var _repeatMinute = false;
+ 
+     function initialize() {
+         WatchFace.initialize();
+@@ -2123,6 +2127,10 @@
+     // Draw the same 32 chords on either side. Only the boundary chord may
+     // be split into two draws. Exact 0/50/100% are 0/16/32 full chords.
+     function drawUnifiedSideRail(dc, rightSide, filled, fillColor) {
++        paintRail(dc, rightSide, filled, fillColor, 0, 0);
++    }
++
++    function paintRail(dc, rightSide, filled, fillColor, ox, oy) {
+         dc.setPenWidth(4);
+         var whole = filled.toNumber();
+         var fraction = filled - whole;
+@@ -2132,23 +2140,23 @@
+             dc.setColor(0x555555, Gfx.COLOR_TRANSPARENT);
+         }
+         for (var i = 0; i < 32; i++) {
+-            var x0 = rightSide ? 280 - _srRailLeftX[i] : _srRailLeftX[i];
+-            var x1 = rightSide ? 280 - _srRailLeftX[i + 1] : _srRailLeftX[i + 1];
++            var x0 = (rightSide ? 280 - _srRailLeftX[i] : _srRailLeftX[i]) - ox;
++            var x1 = (rightSide ? 280 - _srRailLeftX[i + 1] : _srRailLeftX[i + 1]) - ox;
+             if (i == whole) {
+                 dc.setColor(0x555555, Gfx.COLOR_TRANSPARENT);
+                 if (fraction > 0.00001) {
+                     var midLeftX = (_srRailLeftX[i] + (_srRailLeftX[i + 1] - _srRailLeftX[i]) * fraction + 0.5).toNumber();
+-                    var midX = rightSide ? 280 - midLeftX : midLeftX;
++                    var midX = (rightSide ? 280 - midLeftX : midLeftX) - ox;
+                     var midY = (_srRailY[i] + (_srRailY[i + 1] - _srRailY[i]) * fraction + 0.5).toNumber();
+-                    dc.drawLine(midX, midY, x1, _srRailY[i + 1]);
++                    dc.drawLine(midX, midY - oy, x1, _srRailY[i + 1] - oy);
+                     dc.setColor(fillColor, Gfx.COLOR_TRANSPARENT);
+-                    dc.drawLine(x0, _srRailY[i], midX, midY);
++                    dc.drawLine(x0, _srRailY[i] - oy, midX, midY - oy);
+                     dc.setColor(0x555555, Gfx.COLOR_TRANSPARENT);
+                 } else {
+-                    dc.drawLine(x0, _srRailY[i], x1, _srRailY[i + 1]);
++                    dc.drawLine(x0, _srRailY[i] - oy, x1, _srRailY[i + 1] - oy);
+                 }
+             } else {
+-                dc.drawLine(x0, _srRailY[i], x1, _srRailY[i + 1]);
++                dc.drawLine(x0, _srRailY[i] - oy, x1, _srRailY[i + 1] - oy);
+             }
+         }
+         dc.setPenWidth(1);
+@@ -2214,7 +2222,47 @@
+         // Both metrics share the same 0..32 visual scale. Stress is a
+         // non-goal level and gets threshold-aligned colors; weekly intensity
+         // is a goal and fills the entire right rail at 100% of its target.
++        if (reuseRail(dc, rightSide, filled, fillColor)) { return; }
+         drawUnifiedSideRail(dc, rightSide, filled, fillColor);
++    }
++
++    function reuseRail(dc, rightSide, filled, color) {
++        // A 29x150 tile never covers the clock. Paint it before any UI
++        // overlay. No allocation for ordinary once-per-minute updates.
++        if (_lowMemory || _railAllocationDisabled || dc.getWidth()!=280 ||
++            dc.getHeight()!=280) { return false; }
++        var x = rightSide ? 251 : 0;
++        var rail = rightSide ? _railRight : _railLeft;
++        if (rail==null && (!_repeatMinute || _srFrameSystemStats==null ||
++            _srFrameSystemStats.freeMemory<46000)) { return false; }
++        try {
++            if (rail==null) {
++                var image = Gfx.createBufferedBitmap({:width=>29,:height=>150}).get();
++                if (image==null) { _railAllocationDisabled=true; return false; }
++                rail=[image,-1,-1,-1,false];
++                if (rightSide) { _railRight=rail; } else { _railLeft=rail; }
++            }
++            if (rail[4] && rail[1]==filled && rail[2]==color) {
++                dc.drawBitmap(x,65,rail[0]);
++                return true;
++            }
++            // Only pay to rasterise when consecutive frames use this state.
++            if (!_repeatMinute || rail[1]!=filled || rail[2]!=color ||
++                rail[3]!=_frameEpoch-1) {
++                rail[1]=filled; rail[2]=color; rail[3]=_frameEpoch; rail[4]=false;
++                return false;
++            }
++            var tile=rail[0].getDc();
++            tile.setColor(Gfx.COLOR_BLACK,Gfx.COLOR_BLACK);
++            tile.clear();
++            paintRail(tile,rightSide,filled,color,x,65);
++            rail[4]=true;
++            dc.drawBitmap(x,65,rail[0]);
++            return true;
++        } catch(e) {
++            _railLeft=null; _railRight=null; _railAllocationDisabled=true;
++            return false;
++        }
+     }
+ 
+     function outerProgressRing(dc, monitor, weather, clock) {
+@@ -2247,6 +2295,10 @@
+             _clockBitmap = null;
+             _clockBitmapLayout = null;
+             _clockBitmapDisabled = true;
++        }
++        if (stats!=null && stats.freeMemory<38000) {
++            _railLeft=null; _railRight=null;
++            SolarForecastRaster.release();
+         }
+         // One-way low-memory fallback avoids repeated vector font allocations.
+         if (!_lowMemory && stats != null) {
+@@ -2278,6 +2330,8 @@
+         // a minute boundary. Clock, date and all per-minute data remain fresh.
+         var calendarNow = Time.now();
+         var minuteKey = (calendarNow.value() / 60).toNumber();
++        _repeatMinute = minuteKey==_lastPaintMinute;
++        _lastPaintMinute = minuteKey;
+         if (_cachedCalendar == null || _calendarMinuteKey != minuteKey) {
+             _cachedCalendar = Gregorian.info(calendarNow, Time.FORMAT_SHORT);
+             _calendarMinuteKey = minuteKey;
+@@ -2322,6 +2376,8 @@
+         drawDate(dc, _srDays[date.day_of_week - 1], dayMonthText);
+         if (srSetting("forecastStripV32710", true)) {
+             try {
++                SolarForecastRaster.enabled = !_lowMemory && _repeatMinute && stats!=null &&
++                    stats.freeMemory>=38000 && dc.getWidth()==280 && dc.getHeight()==280;
+                 if(useOw) { SolarRingsIcon.renderSelectedOw(dc,nowEpoch,w); }
+                 else { SolarRingsForecast.render(dc,nowEpoch,false); }
+             } catch (e) { }
+--- a/solar/source/SolarRingsForecast.mc
++++ b/solar/source/SolarRingsForecast.mc
+@@ -41,6 +41,8 @@
+     var _paletteReady = false;
+     var _palette = [RED,CORNFLOWER,WHITE];
+     var _chosenMarks = [false,false,false,false,false,false];
++    var _preparedKey = -1;
++    var _preparedCount = 0;
+ 
+     function confidence() {
+         var mode=App.Properties.getValue("gwConfidenceV32722");
+@@ -120,6 +122,7 @@
+     }
+ 
+     function poll(now) {
++        _preparedKey=-1;
+         _next = now + POLL;
+         SolarForecastPrefs.refresh();
+         _used = 0;
+@@ -149,7 +152,9 @@
+     }
+ 
+     function reset() {
++        _preparedKey=-1;
+         _paletteReady = false;
++        SolarForecastRaster.invalidate();
+         _next = 0;
+         _lastNow = 0;
+         _used = 0;
+@@ -254,6 +259,10 @@
+     // Order is chronological before drawing. Try to stack the same time
+     // window in one column; if it would spill, pack across all six slots.
+     function drawOrderedForecast(dc,kinds,windows,marks,count) {
++        if (SolarForecastRaster.draw(dc,kinds,windows,marks,count)) { return; }
++        paintOrdered(dc,kinds,windows,marks,count,0,0);
++    }
++    function paintOrdered(dc,kinds,windows,marks,count,ox,oy) {
+         var visible=count>GRID_LIMIT?GRID_LIMIT:count;
+         if(visible==0) { return; }
+         var sameWindow=false, slots=0;
+@@ -267,11 +276,11 @@
+         for(var i=0;i<visible;i++) {
+             var rows=MASKS[kinds[i]], color=markerColorForWindow(windows[i]), marked=marks[i];
+             if(!grid) {
+-                drawSingleForecast(dc,rows,COMPARE_X+i*COMPARE_STEP,SINGLE_Y,color,marked);
++                drawSingleForecast(dc,rows,COMPARE_X+i*COMPARE_STEP-ox,SINGLE_Y-oy,color,marked);
+             } else {
+                 if(groupFits && i>0 && windows[i]!=windows[i-1] && pos%2==1) { pos++; }
+-                var x=COMPARE_X+2+(pos/2)*COMPARE_STEP;
+-                drawGridForecast(dc,rows,x,pos%2==0?GRID_UPPER:GRID_LOWER,color,marked);
++                var x=COMPARE_X+2+(pos/2)*COMPARE_STEP-ox;
++                drawGridForecast(dc,rows,x,(pos%2==0?GRID_UPPER:GRID_LOWER)-oy,color,marked);
+                 pos++;
+             }
+         }
+@@ -309,6 +318,17 @@
+         if (now >= _next || now < _lastNow) { poll(now); }
+         _lastNow = now;
+         _knownNow=false;
++        var bandKey=0;
++        if(!compare) {
++            for(var k=0;k<_used;k++) {
++                var d=_times[k]-now;
++                bandKey=bandKey*5+(d<0?0:d>10800?4:forecastWindow(d)+1);
++            }
++            if(_preparedKey==bandKey) {
++                if(_preparedCount>0) { drawOrderedForecast(dc,_chosenKinds,_chosenWindows,_chosenMarks,_preparedCount); }
++                return _preparedCount>0;
++            }
++        } else { _preparedKey=-1; }
+         if(compare) {
+             var n=0;
+             for(var i=0;i<_validUsed;i++) {
+@@ -351,7 +371,10 @@
+                 }
+             }
+         }
+-        if (count==0) { return false; }
++        if (count==0) {
++            if(!compare) { _preparedCount=0; _preparedKey=bandKey; }
++            return false;
++        }
+         if(!compare) {
+             var selected=count>GRID_LIMIT?GRID_LIMIT:count;
+             for(var i=1;i<selected;i++) {
+@@ -364,6 +387,7 @@
+                     j--;
+                 }
+             }
++            _preparedCount=count; _preparedKey=bandKey;
+             drawOrderedForecast(dc,_chosenKinds,_chosenWindows,_chosenMarks,count);
+             return true;
+         }
+--- a/solar/source/SolarRingsIcon.mc
++++ b/solar/source/SolarRingsIcon.mc
+@@ -24,12 +24,15 @@
+     var _last=0;
+     var _packet=null;
+     var _lastCompared=0;
++    var _preparedPro=null, _preparedHour=-1, _preparedCount=0;
++    const PRO_BITS=[2048,32,8,2,8192,4,1,16,1024,64];
++    const PRO_KINDS=[3,1,0,6,5,4,7,8,9,10];
+     var _kinds=[0,0,0,0,0,0];
+     var _colors=[0,0,0,0,0,0];
+     var _windows=[0,0,0,0,0,0];
+     var _hints=[false,false,false,false,false,false];
+ 
+-    function reset() { _id=null; _next=0; _last=0; _packet=null; _lastCompared=0; }
++    function reset() { _id=null; _next=0; _last=0; _packet=null; _lastCompared=0; _preparedPro=null; }
+     function base62(s,start,len) {
+         var n=0;
+         for(var i=start;i<start+len;i++) {
+@@ -84,7 +87,7 @@
+     }
+ 
+     function poll(now) {
+-        _next=now+60; _packet=null;
++        _next=now+60; _packet=null; _preparedPro=null;
+         if(_id==null) {
+             var iter=Ciq.getComplications();
+             if(iter==null) { return; }
+@@ -187,7 +190,14 @@
+     const PRO_DISPLAY_BITS = 2048|32|8|2|8192|4|1|16|1024|64;
+ 
+     function drawPro(dc,now,packet) {
+-        var bits=[2048,32,8,2,8192,4,1,16,1024,64], kinds=[3,1,0,6,5,4,7,8,9,10];
++        // The published points are whole hours. renderMode still checks
++        // expiry and location on every frame before reaching this cache.
++        var hour=(now/3600).toNumber();
++        if(_preparedPro==packet && _preparedHour==hour) {
++            SolarRingsForecast.drawOrderedForecast(dc,_kinds,_windows,_hints,_preparedCount);
++            return true;
++        }
++        var bits=PRO_BITS, kinds=PRO_KINDS;
+         var used=0, seen=0, priorWindow=-1, available=0;
+         var limit=SolarRingsForecast.GRID_LIMIT;
+         // The three windows are independent; reserve room for each populated one.
+@@ -220,6 +230,7 @@
+                 }
+             }
+         }
++        _preparedPro=packet; _preparedHour=hour; _preparedCount=used;
+         SolarRingsForecast.drawOrderedForecast(dc,_kinds,_windows,_hints,used);
+         return true;
+     }
+--- a/solar/tests_provider/test_forecast32710.py
++++ b/solar/tests_provider/test_forecast32710.py
+@@ -18,6 +18,7 @@
+         js=js.replace("(pos/2)","Math.floor(pos/2)").replace("rows[((row*2+1)*18)/(GRID_SIZE*2)]","rows[Math.floor(((row*2+1)*18)/(GRID_SIZE*2))]").replace("17-((col*2+1)*18)/(GRID_SIZE*2)","17-Math.floor(((col*2+1)*18)/(GRID_SIZE*2))")
+         script='const Weather='+json.dumps(weather)+';\n'+'''
+ const Gfx={COLOR_TRANSPARENT:-1};
++const SolarForecastRaster={draw:()=>false,invalidate:()=>{}};
+ let windLimit=39, visibility=1023;
+ let rainOverride=null,snowOverride=null,allowMissing=true;
+ const SolarForecastPrefs={wind:()=>windLimit,mask:()=>visibility,refresh:()=>{},rain:m=>rainOverride??m,snow:m=>snowOverride??m,missing:()=>allowMissing};
+--- a/solar/tests_provider/test_icon_face.py
++++ b/solar/tests_provider/test_icon_face.py
+@@ -10,7 +10,7 @@
+     def setUpClass(cls):
+         mc=MODULE.split('module SolarRingsIcon {',1)[1].rsplit('}',1)[0]
+         mc=mc.replace('s.length()', 's.length').replace('s instanceof Lang.String', 'typeof s==="string"')
+-        mc=mc.replace('(issued/3600).toNumber()','Math.trunc(issued/3600)').replace('((now-stamp)/60).toNumber()','Math.trunc((now-stamp)/60)').replace('glyph[(i*5+1)/8]','glyph[Math.trunc((i*5+1)/8)]')
++        mc=mc.replace('(now/3600).toNumber()','Math.trunc(now/3600)').replace('(issued/3600).toNumber()','Math.trunc(issued/3600)').replace('((now-stamp)/60).toNumber()','Math.trunc((now-stamp)/60)').replace('glyph[(i*5+1)/8]','glyph[Math.trunc((i*5+1)/8)]')
+         mc=mc.replace('item.longLabel.equals("Solar Rings ICON Weather")','item.longLabel==="Solar Rings ICON Weather"')
+         mc=mc.replace('ALPHABET.find(s.substring(i,i+1))','findChar(s[i])').replace('.size()', '.length')
+         mc=mc.replace('((now-_packet[5])/60).toNumber()','Math.trunc((now-_packet[5])/60)')
+@@ -25,6 +25,7 @@
+ const b=Math.floor(1790000000/3600)*3600, place=[50.06,19.94], lat=Math.trunc(place[0]*100)+9000, lon=Math.trunc(place[1]*100)+18000;
+ function pack(issue,end,slots,delay,la=lat,lo=lon) {return 'I'+enc(la,3)+enc(lo,3)+enc(issue,6)+enc(end,6)+enc(delay,4)+slots.map(x=>enc(x,1)).join('');}
+ const Gfx={COLOR_TRANSPARENT:-1,COLOR_WHITE:0xffffff};
++const SolarForecastRaster={draw:()=>false};
+ let item={complicationId:2,longLabel:'Solar Rings ICON Weather',value:null}, localPolls=0;
+ const Ciq={getComplications:()=>{let a=item;return {next:()=>{const v=a;a=null;return v;}};},getComplication:()=>item};
+ const nx=Array.from({length:11},(_,i)=>i);
+--- /dev/null
++++ b/solar/tests_provider/test_power32742.py
+@@ -0,0 +1,84 @@
++import re, subprocess, unittest
++from pathlib import Path
++R=Path(__file__).resolve().parents[1]
++def src(s): return (R/'source'/f'{s}.mc').read_text()
++def fn(s,a,b):return s[s.index('    function '+a+'('):s.index('    function '+b+'(')]
++def node(s):subprocess.run(['node','-'],input=s,text=True,check=True)
++SHARED=r'''
++const A=require("node:assert/strict");
++Number.prototype.toNumber=function(){return Math.trunc(this)};
++Array.prototype.size=function(){return this.length};
++const Gfx={COLOR_BLACK:0,COLOR_TRANSPARENT:-1};
++let allocations=0,broken=false;
++const mk=(w=280,h=280,ox=0,oy=0)=>{
++ let fg=0,width=1;const ops=[];
++ return {ops,getWidth:()=>w,getHeight:()=>h,
++  clear:()=>ops.splice(0,ops.length),
++  setColor:(c)=>{fg=c},setPenWidth:p=>{width=p},
++  drawLine:(x,y,xx,yy)=>{A.ok(Math.min(x,xx)>=0 && Math.max(x,xx)<w && Math.min(y,yy)>=0 && Math.max(y,yy)<h);ops.push(["line",x+ox,y+oy,xx+ox,yy+oy,fg,width]);},
++  fillRectangle:(x,y,ww,hh)=>{A.ok(x>=0 && x+ww<=w && y>=0 && y+hh<=h);ops.push(["rect",x+ox,y+oy,ww,hh,fg]);},
++  drawBitmap:(x,y,b)=>{for(const r of b.getDc().ops){const p=r.slice();p[1]+=x;p[2]+=y;if(p[0]==="line"){p[3]+=x;p[4]+=y;}ops.push(p);}}
++ };
++};
++Gfx.createBufferedBitmap=({width,height})=>{allocations++; if(broken){throw new Error("no graphics memory")};let dc=mk(width,height);return {get:()=>({getDc:()=>dc})};};
++'''
++class PowerRelease(unittest.TestCase):
++ def test_rails_and_forecast_cached_output_matches_direct(self):
++  m=src('SolarRings7X');f=src('SolarRingsForecast');r=src('SolarForecastRaster')
++  init='\n'.join(re.findall(r'^var _srRail.*;$',m,re.M))
++  rails=fn(m,'drawUnifiedSideRail','outerRailValue')+fn(m,'reuseRail','outerProgressRing')
++  initForecast=re.search(r'const MASKS = \[.*?\n    \];',f,re.S)[0]
++  paint=f[f.index('    function drawSingleForecast('):f.index('    const COMPARE_X =')].replace('(pos/2)','Math.floor(pos/2)').replace('((row*2+1)*18)/(GRID_SIZE*2)','Math.floor(((row*2+1)*18)/(GRID_SIZE*2))').replace('((col*2+1)*18)/(GRID_SIZE*2)','Math.floor(((col*2+1)*18)/(GRID_SIZE*2))')
++  raster=r.split('module SolarForecastRaster {',1)[1].rsplit('}',1)[0].replace('const X=212, Y=128, W=56, H=32','const X=212, Y=128, W=56, H=32').replace(':width=>W,:height=>H','width:W,height:H')
++  code=SHARED+init+'\n'+rails+'''
++let _lowMemory=false,_railLeft=null,_railRight=null,_railAllocationDisabled=false,
++ _repeatMinute=false,_frameEpoch=0,_srFrameSystemStats={freeMemory:50000};
++for (const side of [false,true])for(const color of [0xffffff,0x55ff00,0xff0000,0x00aaff]) {
++ for(let i=0;i<=320;i++){
++  const fill=i/10, screen=mk(), translated=mk(29,150,side?251:0,65);
++  drawUnifiedSideRail(screen,side,fill,color);
++  paintRail(translated,side,fill,color,side?251:0,65);
++  A.deepEqual(screen.ops,translated.ops);
++ }
++}
++for(const side of [false,true]){
++ let first=mk();
++ _repeatMinute=false; A.equal(reuseRail(first,side,3.8,100),false);
++ _repeatMinute=true;_frameEpoch++;A.equal(reuseRail(first,side,3.8,100),false);
++ const screen=mk(), direct=mk(); _frameEpoch++;
++ A.equal(reuseRail(screen,side,3.8,100),true);
++ drawUnifiedSideRail(direct,side,3.8,100);A.deepEqual(screen.ops,direct.ops);
++ const again=mk();_frameEpoch++;
++ A.equal(reuseRail(again,side,3.8,100),true);A.deepEqual(again.ops,direct.ops);
++ const changed=mk();_frameEpoch++;A.equal(reuseRail(changed,side,3.8,101),false);
++}
++_railLeft=null; _srFrameSystemStats.freeMemory=30000;A.equal(reuseRail(mk(),false,0,100),false);
++_srFrameSystemStats.freeMemory=50000;broken=true;A.equal(reuseRail(mk(),false,0,100),false);
++A.ok(_railAllocationDisabled);broken=false;
++const COMPARE_X=212,COMPARE_STEP=19;
++let colors=[0xff0000,0xaaff00,0xffffff];const markerColorForWindow=w=>colors[w];
++'''+initForecast+'\n'+paint+'''
++const SolarRingsForecast={paintOrdered};
++const raster=(()=>{'''+raster+'''
++ return {draw,invalidate,release,set:(e)=>{enabled=e}};
++})();
++raster.set(true);
++for(let n=1;n<=6;n++)for(const slots of [[0,0,0,0,0,0],[0,0,1,1,2,2],[0,1,2,2,2,2]]) {
++ for(let g=0;g<11;g++)for(const marked of [false,true]){
++  const ks=Array.from({length:6},(_,i)=>(i+g)%11),marks=Array(6).fill(marked);
++  raster.invalidate();
++  A.equal(raster.draw(mk(),ks,slots,marks,n),false);
++  const a=mk(),b=mk();A.equal(raster.draw(a,ks,slots,marks,n),true);
++  paintOrdered(b,ks,slots,marks,n,0,0);A.deepEqual(a.ops,b.ops);
++  let c=mk();A.equal(raster.draw(c,ks,slots,marks,n),true);A.deepEqual(c.ops,b.ops);
++ }
++}
++raster.release();raster.set(false);
++const before=allocations;A.equal(raster.draw(mk(),[0],[0],[false],1),false);A.equal(allocations,before);
++raster.set(true);broken=true;A.equal(raster.draw(mk(),[0],[0],[false],1),false);
++A.equal(raster.draw(mk(),[0],[0],[false],1),false);
++const failed=allocations;A.equal(raster.draw(mk(),[0],[0],[false],1),false);A.equal(allocations,failed);
++'''
++  # Replace the cross-module entry with the mocked raster in only the wrapper.
++  node(code.replace('SolarForecastRaster.draw(dc','raster.draw(dc').replace(':width=>29,:height=>150','width:29,height:150'))
++if __name__=='__main__':unittest.main()
+--- a/solar/tests_provider/test_v32688_independent_arcs.py
++++ b/solar/tests_provider/test_v32688_independent_arcs.py
+@@ -61,8 +61,8 @@
+ 
+     def test_one_geometry_for_track_and_fill_both_sides(self):
+         self.assertIn('drawUnifiedSideRail(dc, rightSide, filled, fillColor);', MAIN)
+-        self.assertIn('var x0 = rightSide ? 280 - _srRailLeftX[i] : _srRailLeftX[i];', MAIN)
+-        self.assertIn('var x1 = rightSide ? 280 - _srRailLeftX[i + 1] : _srRailLeftX[i + 1];', MAIN)
++        self.assertIn('var x0 = (rightSide ? 280 - _srRailLeftX[i] : _srRailLeftX[i]) - ox;', MAIN)
++        self.assertIn('var x1 = (rightSide ? 280 - _srRailLeftX[i + 1] : _srRailLeftX[i + 1]) - ox;', MAIN)
+         self.assertNotIn('dc.drawArc(140, 140, 136, Gfx.ARC_CLOCKWISE, first, afterFirst);', MAIN)
+         self.assertNotIn('dc.drawArc(140, 140, 136, Gfx.ARC_CLOCKWISE, second, afterSecond);', MAIN)
+ 
+--- a/solar/tests_provider/test_v32690_layout.py
++++ b/solar/tests_provider/test_v32690_layout.py
+@@ -14,7 +14,7 @@
+     def test_identity(self):
+         x=ET.fromstring(MANIFEST).find('{http://www.garmin.com/xml/connectiq}application')
+         self.assertEqual(x.attrib['id'],'D1F8E1A4B7FC45BD91E8F0A0959041BF')
+-        self.assertEqual(x.attrib['version'],'3.27.40')
++        self.assertEqual(x.attrib['version'],'3.27.42')
+         self.assertEqual(x.attrib['type'],'watchface')
+ 
+     def test_devices(self):
+@@ -23,7 +23,7 @@
+ 
+     def test_source_bundle(self):
+         self.assertEqual({x.name for x in (BASE/'source').glob('*.mc')},
+-                         {'Config.mc','FieldData.mc','SolarRings7X.mc', 'SolarRingsCompassShortcut.mc', 'SolarWeatherCodes.mc', 'SolarDaylight.mc', 'SolarRingsImgw.mc', 'SolarRingsIcon.mc','SolarRingsForecast.mc','WindRule.mc','SolarForecastPrefs.mc','SolarOwCurrent.mc'})
++                         {'Config.mc','FieldData.mc','SolarRings7X.mc', 'SolarRingsCompassShortcut.mc', 'SolarWeatherCodes.mc', 'SolarDaylight.mc', 'SolarRingsImgw.mc', 'SolarRingsIcon.mc','SolarRingsForecast.mc','WindRule.mc','SolarForecastPrefs.mc','SolarOwCurrent.mc','SolarForecastRaster.mc'})
+ 
+     def test_no_photon_or_lunar_code(self):
+         for obsolete in ['MoonCalendar.mc','WeatherCity.mc','SolarRingsGarminService.mc']:
+--- a/solar/tests_provider/test_v32691_stress_arc_progress.py
++++ b/solar/tests_provider/test_v32691_stress_arc_progress.py
+@@ -25,7 +25,7 @@
+         self.assertIn('x = info.stressScore;', (ROOT/'source/FieldData.mc').read_text())
+         self.assertIn('return result[2];', MAIN)
+         self.assertIn('filled = progress * 32.0;', MAIN)
+-        self.assertIn('dc.drawLine(x0, _srRailY[i], x1, _srRailY[i + 1]);', MAIN)
++        self.assertIn('dc.drawLine(x0, _srRailY[i] - oy, x1, _srRailY[i + 1] - oy);', MAIN)
+         self.assertNotIn('drawSideRailSection(', MAIN)
+ 
+     def test_left_bottom_to_top_and_right_mirrored(self):
+--- a/solar/tests_provider/test_v32693_unified_rails.py
++++ b/solar/tests_provider/test_v32693_unified_rails.py
+@@ -23,7 +23,7 @@
+         self.assertIn('for (var i = 0; i < 32; i++)',self.draw)
+         self.assertIn('if (i == whole)',self.draw)
+         self.assertIn('dc.setColor(0x555555, Gfx.COLOR_TRANSPARENT);',self.draw)
+-        self.assertIn('dc.drawLine(x0, _srRailY[i], x1, _srRailY[i + 1]);',self.draw)
++        self.assertIn('dc.drawLine(x0, _srRailY[i] - oy, x1, _srRailY[i + 1] - oy);',self.draw)
+         self.assertNotIn('drawArc(',self.draw)
+         self.assertNotIn('drawArc(140, 140, 136, Gfx.ARC_CLOCKWISE',MAIN)
+ 
+--- a/solar/tests_provider/test_v32694_shared_stress_threshold.py
++++ b/solar/tests_provider/test_v32694_shared_stress_threshold.py
+@@ -41,7 +41,7 @@
+         block=MAIN.split('function drawUnifiedSideRail(',1)[1].split('function outerRailValue(',1)[0]
+         self.assertGreaterEqual(block.count('0x555555'),2)
+         self.assertIn('rightSide ? 280 - _srRailLeftX[i]',block)
+-        self.assertIn('dc.drawLine(x0, _srRailY[i], x1, _srRailY[i + 1]);',block)
++        self.assertIn('dc.drawLine(x0, _srRailY[i] - oy, x1, _srRailY[i + 1] - oy);',block)
+ 
+     def test_intensity_percentage_is_unchanged(self):
+         field=(ROOT/'source/FieldData.mc').read_text()
+@@ -55,7 +55,7 @@
+ 
+     def test_manifest_still_watch_face_and_same_id(self):
+         m=(ROOT/'manifest.xml').read_text()
+-        self.assertIn('version="3.27.40"',m)
++        self.assertIn('version="3.27.42"',m)
+         self.assertIn('D1F8E1A4B7FC45BD91E8F0A0959041BF',m)
+         self.assertIn('type="watchface"',m)
+         ET.parse(ROOT/'manifest.xml')
+--- a/solar/tests_provider/test_v32696_fractional_rails.py
++++ b/solar/tests_provider/test_v32696_fractional_rails.py
+@@ -30,9 +30,9 @@
+     def test_boundary_split_and_mirror(self):
+         self.assertIn('var whole = filled.toNumber();',M)
+         self.assertIn('var fraction = filled - whole;',M)
+-        self.assertIn('var midX = rightSide ? 280 - midLeftX : midLeftX;',M)
+-        self.assertIn('dc.drawLine(midX, midY, x1, _srRailY[i + 1]);',M)
+-        self.assertIn('dc.drawLine(x0, _srRailY[i], midX, midY);',M)
++        self.assertIn('var midX = (rightSide ? 280 - midLeftX : midLeftX) - ox;',M)
++        self.assertIn('dc.drawLine(midX, midY - oy, x1, _srRailY[i + 1] - oy);',M)
++        self.assertIn('dc.drawLine(x0, _srRailY[i] - oy, midX, midY - oy);',M)
+         self.assertIn('filled = progress * 32.0;',M)
+     def test_new_default_and_optional_custom_threshold(self):
+         props=ET.parse(P/'resources/settings/properties.xml').getroot()
