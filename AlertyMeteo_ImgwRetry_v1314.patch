@@ -1,0 +1,44 @@
+--- a/alerts/manifest.xml
++++ b/alerts/manifest.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="UTF-8"?>
+ <iq:manifest xmlns:iq="http://www.garmin.com/xml/connectiq" version="3">
+-  <iq:application id="25FF4104A5F7475780B7E767B391F23D" type="watch-app" entry="ImgwApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.3.13" minSdkVersion="5.0.0">
++  <iq:application id="25FF4104A5F7475780B7E767B391F23D" type="watch-app" entry="ImgwApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.3.14" minSdkVersion="5.0.0">
+     <iq:products><iq:product id="fenix7xpro"/><iq:product id="fenix7xpronowifi"/></iq:products>
+     <iq:permissions><iq:uses-permission id="Communications"/><iq:uses-permission id="Background"/><iq:uses-permission id="ComplicationPublisher"/><iq:uses-permission id="Positioning"/></iq:permissions>
+     <iq:languages><iq:language>pol</iq:language><iq:language>eng</iq:language></iq:languages>
+--- a/alerts/source/ImgwFeed.mc
++++ b/alerts/source/ImgwFeed.mc
+@@ -13,6 +13,9 @@
+     const KEY = "imgw-v2";
+     const SELECTION = "imgw-counties-v2";
+     const PERIOD = 900;
++    const RETRY_PENDING = "imgw-retry-pending";
++    // Leave a few seconds of slack for timer jitter on the next 5-minute wake.
++    const RETRY_PERIOD = 295;
+     const STALE = 3300;
+     const WINDOW = 43200;
+     const LIMIT = 7;
+@@ -207,6 +210,9 @@
+         if (!region.equals(area())) { return false; }
+         App.Storage.setValue(KEY,pack);
+         publish(pack,now);
++        try {
++            App.Storage.deleteValue(RETRY_PENDING);
++        } catch (e) { }
+         return true;
+     }
+ }
+@@ -223,7 +229,10 @@
+         try {
+             _woke=IconFeed.afterWake();
+             var now=Time.now().value();
+-            if (!IconFeed.imgwPaused() && IconFeed.intervalGate(IconFeed.IMGW_ATTEMPT,now,Imgw.PERIOD,_woke && IconFeed.sleepOption("imgwSleepPause"))) {
++            var imgwGap=App.Storage.getValue(Imgw.RETRY_PENDING)==true ? Imgw.RETRY_PERIOD : Imgw.PERIOD;
++            if (!IconFeed.imgwPaused() && IconFeed.intervalGate(IconFeed.IMGW_ATTEMPT,now,imgwGap,_woke && IconFeed.sleepOption("imgwSleepPause"))) {
++                // Leave this set even when CIQ terminates a service before its callback.
++                App.Storage.setValue(Imgw.RETRY_PENDING,true);
+                 _region=Imgw.area();
+                 Imgw.publish(App.Storage.getValue(Imgw.KEY),now);
+                 Imgw.fetch(method(:onReceive));
