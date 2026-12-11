@@ -1,0 +1,280 @@
+--- a/solar/manifest.xml
++++ b/solar/manifest.xml
+@@ -6,7 +6,7 @@
+         entry="SolarRings7XApp"
+         name="@Strings.AppName"
+         launcherIcon="@Drawables.LauncherIcon"
+-        version="3.27.39"
++        version="3.27.40"
+         minSdkVersion="5.0.0">
+         <iq:products>
+             <iq:product id="fenix7xpro"/>
+--- a/solar/source/SolarRingsForecast.mc
++++ b/solar/source/SolarRingsForecast.mc
+@@ -163,6 +163,15 @@
+         return 2;
+     }
+ 
++    // Keep at least one slot for each later nonempty forecast window.
++    function trendLimit(windows, window) {
++        var limit=GRID_LIMIT;
++        for(var i=window+1;i<3;i++) {
++            if((windows & (1<<i))!=0) { limit--; }
++        }
++        return limit;
++    }
++
+     function paletteColor(index, fallback) {
+         if (!(index instanceof Lang.Number) || index<0 || index>63) { return fallback; }
+         return (((index>>4)*85)<<16) | ((((index>>2)&3)*85)<<8) | ((index&3)*85);
+@@ -308,13 +317,21 @@
+             _knownNow=n>=3;
+         }
+         var count = 0;
+-        var seen = 0;
+-        // Already sorted by valid time. A phenomenon is selected only at its
+-        // earliest future occurrence; different ones may have different colors.
++        var seen = 0, priorWindow = -1, available = 0;
++        if(!compare) {
++            for(var i=0;i<_used;i++) {
++                var t=_times[i]-now;
++                if(t>=0 && t<=10800) { available=available|(1<<forecastWindow(t)); }
++            }
++        }
++        // Deduplicate within each forecast window, not across the whole trend.
+         for (var j=0; j<_used; j++) {
+             var delta = _times[j] - now;
+             if (delta<0) { continue; }
+             if (delta>10800) { break; }
++            var window=forecastWindow(delta);
++            if(!compare && window!=priorWindow) { seen=0; priorWindow=window; }
++            var limit=compare?3:trendLimit(available,window);
+             var flags = _flags[j];
+             // Prefer a specific phenomenon over duplicate generic precipitation.
+             // A severe tropical condition already signals wind; do not repeat it.
+@@ -324,9 +341,10 @@
+                 var bit = 1 << k;
+                 if ((flags & bit) != 0 && (seen & bit) == 0) {
+                     seen = seen | bit;
+-                    if(count<(compare?3:GRID_LIMIT)) {
++                    if(!compare && count>=limit) { break; }
++                    if(count<limit) {
+                         _chosenKinds[count] = k;
+-                        _chosenWindows[count] = forecastWindow(delta);
++                        _chosenWindows[count] = window;
+                         _chosenMarks[count] = (flags&(bit<<MARK_SHIFT))!=0;
+                     }
+                     count += 1;
+--- a/solar/source/SolarRingsIcon.mc
++++ b/solar/source/SolarRingsIcon.mc
+@@ -120,22 +120,35 @@
+         if((p[0]*100).toNumber()+9000!=_packet[0] || (p[1]*100).toNumber()+18000!=_packet[1]) { return false; }
+ 
+         if(_packet[7]) { return drawPro(dc,now,_packet); }
+-        var count=0, seen=0, validCount=0;
++        var count=0, seen=0, validCount=0, priorWindow=-1, available=0;
++        if(singleOw) {
++            for(var i=0;i<8;i++) {
++                var t=_packet[3]+i*3600-now;
++                if(t>0 && t<=10800 && (_packet[4][i]&128)!=0
++                    && (_packet[4][i]&127)!=0) {
++                    available=available|(1<<SolarRingsForecast.forecastWindow(t));
++                }
++            }
++        }
+         for(var i=0;i<8;i++) {
+             var delta=_packet[3]+i*3600-now;
+             if(delta<=0 || delta>10800) { continue; }
+             var mask=_packet[4][i];
+             if((mask & 128)==0) { continue; }
+             validCount+=1;
++            var window=SolarRingsForecast.forecastWindow(delta);
++            if(singleOw && window!=priorWindow) { seen=0; priorWindow=window; }
++            var limit=singleOw?SolarRingsForecast.trendLimit(available,window):3;
+             for(var k=0;k<WEATHER_BITS.size();k++) {
+                 var bit=WEATHER_BITS[k];
+                 if((mask & bit)!=0 && (seen & bit)==0) {
+                     seen=seen|bit;
+-                    if(count<(singleOw?SolarRingsForecast.GRID_LIMIT:3)) {
++                    if(singleOw && count>=limit) { break; }
++                    if(count<limit) {
+                         _kinds[count]=GLYPH_KINDS[k];
+                         _colors[count]=_packet[6]?SolarRingsForecast.markerColor(delta):
+                             (delta<=3600?0xFF0000:delta<=7200?0x00FFFF:0x55FF00);
+-                        if(singleOw) { _windows[count]=SolarRingsForecast.forecastWindow(delta); }
++                        if(singleOw) { _windows[count]=window; }
+                         _hints[count]=(mask&(bit<<8))!=0;
+                     }
+                     count+=1;
+@@ -171,23 +184,36 @@
+         return true;
+     }
+ 
++    const PRO_DISPLAY_BITS = 2048|32|8|2|8192|4|1|16|1024|64;
++
+     function drawPro(dc,now,packet) {
+         var bits=[2048,32,8,2,8192,4,1,16,1024,64], kinds=[3,1,0,6,5,4,7,8,9,10];
+-        var used=0, seen=0, limit=SolarRingsForecast.GRID_LIMIT;
++        var used=0, seen=0, priorWindow=-1, available=0;
++        var limit=SolarRingsForecast.GRID_LIMIT;
++        // The three windows are independent; reserve room for each populated one.
++        for(var i=0;i<6;i++) {
++            var t=packet[3]+i*3600-now, m=packet[4][i];
++            if(t>0 && t<=10800 && (m&128)!=0 && (m&PRO_DISPLAY_BITS)!=0) {
++                available=available|(1<<SolarRingsForecast.forecastWindow(t));
++            }
++        }
+         // A later confident or severe signal must not reorder the strip.
+         // Within each forecast hour, show critical hazards, then the
+         // remaining unmarked signals, then uncertain precipitation.
+         for(var i=0;i<6 && used<limit;i++) {
+             var delta=packet[3]+i*3600-now, mask=packet[4][i];
+             if(delta<=0 || delta>10800 || (mask&128)==0) { continue; }
+-            for(var pass=0;pass<3 && used<limit;pass++) {
+-                for(var j=0;j<bits.size() && used<limit;j++) {
++            var window=SolarRingsForecast.forecastWindow(delta);
++            if(window!=priorWindow) { seen=0; priorWindow=window; }
++            var windowLimit=SolarRingsForecast.trendLimit(available,window);
++            for(var pass=0;pass<3 && used<windowLimit;pass++) {
++                for(var j=0;j<bits.size() && used<windowLimit;j++) {
+                     var bit=bits[j];
+                     if((seen&bit)!=0 || (mask&bit)==0) { continue; }
+                     var marked=bit==64 || ((bit==1 || bit==8192)?(mask&256)!=0:bit==2 && (mask&512)!=0);
+                     if((j<3?0:marked?2:1)!=pass) { continue; }
+                     _kinds[used]=kinds[j];
+-                    _windows[used]=SolarRingsForecast.forecastWindow(delta);
++                    _windows[used]=window;
+                     _hints[used]=marked;
+                     seen=seen|bit;
+                     used++;
+--- a/solar/tests_provider/test_forecast32710.py
++++ b/solar/tests_provider/test_forecast32710.py
+@@ -79,6 +79,7 @@
+ ans.mixedLater=draw(2401);
+ ans.sameHour=run([sample(2400,'HEAVY_RAIN',12),sample(2400,'THUNDERSTORMS')],0);
+ ans.rainOnly=run([sample(2400,'HEAVY_RAIN'),sample(6000,'DRIZZLE'),sample(9600,'SCATTERED_SHOWERS')],0);
++ans.rainWindow=run([sample(0,'RAIN'),sample(3600,'DRIZZLE'),sample(7200,'CLEAR'),sample(10800,'RAIN')],0);
+ ans.fullNear=run([sample(2400,'FOG',14,-4),sample(6000,'THUNDERSTORMS'),sample(9600,'HEAVY_RAIN')],0);
+ ans.refresh=[run([sample(9600,'SNOW')],0)];
+ data=[sample(2400,'RAIN')];
+@@ -193,18 +194,19 @@
+         self.assertFalse(self.a['unknown']['visible'])
+         self.assertFalse(self.a['tempOnly']['visible'])
+ 
+-    def test_deduplicates_distinct_phenomena_by_earliest_valid_time(self):
++    def test_keeps_repeated_phenomena_across_windows_and_deduplicates_within(self):
+         def colors(draw):
+             return [e[1] for e in draw['events'] if e[0] == 'color']
+-        self.assertEqual(self.a['mixed']['kinds'],[7,4,0])
+-        self.assertEqual(colors(self.a['mixed']),[0xff0000,0x5555ff,0xffffff])
++        self.assertEqual(self.a['mixed']['kinds'],[7,4,7,0])
++        self.assertEqual(colors(self.a['mixed']),[0xff0000,0x5555ff,0x5555ff,0xffffff])
+         self.assertEqual(self.a['mixedLater']['kinds'],[4,7,0])
+         self.assertEqual(colors(self.a['mixedLater']),[0xff0000,0xff0000,0x5555ff])
+         self.assertEqual(self.a['sameHour']['kinds'],[0,4,7])
+         self.assertEqual(colors(self.a['sameHour']),[0xff0000]*3)
+-        self.assertEqual(colors(self.a['rainOnly']),[0xff0000])
+-        xs=[e[1] for e in self.a['rainOnly']['events'] if e[0]=='rect']
+-        self.assertTrue(all(212<=x<=229 for x in xs))
++        self.assertEqual(self.a['rainOnly']['kinds'],[7,7,7])
++        self.assertEqual(colors(self.a['rainOnly']),[0xff0000,0x5555ff,0xffffff])
++        self.assertEqual(self.a['rainWindow']['kinds'],[7,7])
++        self.assertEqual(colors(self.a['rainWindow']),[0xff0000,0xffffff])
+         self.assertEqual(self.a['fullNear']['kinds'],[4,8,0,7])
+         self.assertEqual(colors(self.a['fullNear']),[0xff0000,0xff0000,0x5555ff,0xffffff])
+ 
+--- a/solar/tests_provider/test_icon_face.py
++++ b/solar/tests_provider/test_icon_face.py
+@@ -18,7 +18,8 @@
+         mc=re.sub(r'\(p\[(\d)\]\*100\)\.toNumber\(\)',r'Math.trunc(p[\1]*100)',mc)
+         compare=FORECAST.split("    function drawCompareForecast",1)[1].split("\n    function drawSingleForecast",1)[0].replace("drawGlyph(", "SolarRingsForecast.drawGlyph(")
+         ordered=FORECAST.split("    function drawOrderedForecast",1)[1].split("\n    function drawGlyph",1)[0].replace("(pos/2)", "Math.floor(pos/2)")
+-        js='String.prototype.equals = function(s) { return String(this) === s; };\n'+mc+'\nfunction drawCompareForecast'+compare+'\nfunction drawOrderedForecast'+ordered+'''
++        trend=FORECAST.split("    function trendLimit",1)[1].split("\n    function paletteColor",1)[0]
++        js='String.prototype.equals = function(s) { return String(this) === s; };\n'+mc+'\nfunction drawCompareForecast'+compare+'\nfunction drawOrderedForecast'+ordered+'\nfunction trendLimit'+trend+'''
+ function findChar(c) {const i=ALPHABET.indexOf(c);return i<0?null:i;}
+ function enc(n,k) {let s='';while(k--){s=ALPHABET[n%62]+s;n=Math.floor(n/62);}return s;}
+ const b=Math.floor(1790000000/3600)*3600, place=[50.06,19.94], lat=Math.trunc(place[0]*100)+9000, lon=Math.trunc(place[1]*100)+18000;
+@@ -35,7 +36,7 @@
+ const result=[];
+ const SolarRingsForecast={
+  poll:()=>localPolls++,
+- GRID_LIMIT,drawOrderedForecast,forecastWindow:d=>d<=3600?0:d<=7200?1:2, COMPARE_X:212,COMPARE_STEP:19,COMPARE_ICON_Y:128,COMPARE_ICON_H:15,COMPARE_GARMIN_Y:147,
++ GRID_LIMIT,trendLimit,drawOrderedForecast,forecastWindow:d=>d<=3600?0:d<=7200?1:2, COMPARE_X:212,COMPARE_STEP:19,COMPARE_ICON_Y:128,COMPARE_ICON_H:15,COMPARE_GARMIN_Y:147,
+  drawCompareForecast,
+  drawGlyph:(_d,kind,x,y,w,h)=>result.push(['weather',kind,x,y,w,h]),MASKS:nx,
+  drawMore:(_d,y)=>result.push(['more',268,y]),
+@@ -89,10 +90,12 @@
+ const orderedSix=runPro([128|8|4,128|64|2,128|32|1024,0,0,0]);
+ const earlierUncertain=runPro([128,128|64,128|1,0,0,0]);
+ const dedup=runPro([128|1|256,128|1,128|1,0,0,0]);
++const observedTrend=runPro([128|64,128|1,128|1,0,0,0]);
++const quietMiddle=runPro([128|1,128,128|1,0,0,0]);
+ const overflowGrid=runPro([128|8|32|2|4,128|1|64,128|2048,0,0,0]);
+ activeColors=[0xaaff00,0xaaff00,0xaaff00];
+ const equalColors=runPro([128|8,128|2,128|4,0,0,0]);
+-console.log(JSON.stringify({equalColors,orderedSix,earlierUncertain,dedup,overflowGrid,proMode,proOps,partialMode,partialOps,owTiles,ow,owTag,owLastFresh,owExpiredCached,owExpiredDecoded,falseOwAge,owBadHint,owRawEnd,icon,iconTag,possibility,missedHour,incompatible,corrupt,first,steady,moved,absent,shifted,rolled,stale,clockBack,dry,gap,invalid,overflow,wintry,hailNoRain}));
++console.log(JSON.stringify({observedTrend,quietMiddle,equalColors,orderedSix,earlierUncertain,dedup,overflowGrid,proMode,proOps,partialMode,partialOps,owTiles,ow,owTag,owLastFresh,owExpiredCached,owExpiredDecoded,falseOwAge,owBadHint,owRawEnd,icon,iconTag,possibility,missedHour,incompatible,corrupt,first,steady,moved,absent,shifted,rolled,stale,clockBack,dry,gap,invalid,overflow,wintry,hailNoRain}));
+ '''
+         cls.r=json.loads(subprocess.check_output(['node','-'],input=js,text=True))
+ 
+@@ -116,14 +119,24 @@
+             ['single',10,212,129,0x5555ff,True],
+             ['single',7,231,129,0xffffff,False],
+         ])
+-        self.assertEqual(self.r['dedup'],[['single',7,212,129,0xff0000,True]])
++        self.assertEqual(self.r['dedup'],[
++            ['single',7,212,129,0xff0000,True],
++            ['single',7,231,129,0x5555ff,False],
++            ['single',7,250,129,0xffffff,False],
++        ])
++        self.assertEqual(self.r['observedTrend'],[
++            ['single',10,212,129,0xff0000,True],
++            ['single',7,231,129,0x5555ff,False],
++            ['single',7,250,129,0xffffff,False],
++        ])
++        self.assertEqual([x[-2] for x in self.r['quietMiddle']],[0xff0000,0xffffff])
+         self.assertEqual(self.r['equalColors'],[
+             ['single',0,212,129,0xaaff00,False],
+             ['single',6,231,129,0xaaff00,False],
+             ['single',4,250,129,0xaaff00,False],
+         ])
+         self.assertEqual(len(self.r['overflowGrid']),6)
+-        self.assertNotIn(0xffffff,[x[-2] for x in self.r['overflowGrid']])
++        self.assertEqual([x[-2] for x in self.r['overflowGrid']], [0xff0000]*4+[0x5555ff,0xffffff])
+ 
+     def test_expanded_events_and_published_model_age(self):
+         r=self.r
+--- a/solar/tests_provider/test_v32690_layout.py
++++ b/solar/tests_provider/test_v32690_layout.py
+@@ -14,7 +14,7 @@
+     def test_identity(self):
+         x=ET.fromstring(MANIFEST).find('{http://www.garmin.com/xml/connectiq}application')
+         self.assertEqual(x.attrib['id'],'D1F8E1A4B7FC45BD91E8F0A0959041BF')
+-        self.assertEqual(x.attrib['version'],'3.27.39')
++        self.assertEqual(x.attrib['version'],'3.27.40')
+         self.assertEqual(x.attrib['type'],'watchface')
+ 
+     def test_devices(self):
+--- a/solar/tests_provider/test_v32694_shared_stress_threshold.py
++++ b/solar/tests_provider/test_v32694_shared_stress_threshold.py
+@@ -55,7 +55,7 @@
+ 
+     def test_manifest_still_watch_face_and_same_id(self):
+         m=(ROOT/'manifest.xml').read_text()
+-        self.assertIn('version="3.27.39"',m)
++        self.assertIn('version="3.27.40"',m)
+         self.assertIn('D1F8E1A4B7FC45BD91E8F0A0959041BF',m)
+         self.assertIn('type="watchface"',m)
+         ET.parse(ROOT/'manifest.xml')
+--- a/alerts/tests/test_openweather.cjs
++++ b/alerts/tests/test_openweather.cjs
+@@ -386,7 +386,7 @@
+ properties.delete("wfShowRainV135");
+ const drawn=[];
+ if(Face) {
+-    const Forecast={GRID_LIMIT:6,forecastWindow:d=>d<=3600?0:d<=7200?1:2,
++    const Forecast={GRID_LIMIT:6,trendLimit:(m,w)=>6-[1,2].filter(i=>i>w&&(m&(1<<i))).length,forecastWindow:d=>d<=3600?0:d<=7200?1:2,
+         drawOrderedForecast:(dc,kinds,windows,marks,count)=>{
+             for(let i=0;i<count;i++) drawn.push([kinds[i],["red","blue","white"][windows[i]],marks[i]]);
+         }};
