@@ -1,9 +1,9 @@
 # Isolated signing run; does not change the main or test branch.
-name: Alerty Meteo 1.3.14 IMGW background retry
+name: Alerty Meteo 1.3.15 IMGW background status
 on:
   workflow_dispatch:
   push:
-    branches: [build-alerts-imgw-retry-1314]
+    branches: [build-alerts-imgw-status-1315]
     paths:
       - '.github/workflows/build-garmin.yml'
       - 'SolarForecastUnderline_v32731.patch'
@@ -18,6 +18,7 @@ on:
       - 'SolarForecastGrid_v32738.patch'
       - 'SolarForecastPalette_v32739.patch'
       - 'SolarForecastTrend_v32740.patch'
+      - 'AlertyMeteo_BackgroundCheck_v1315.patch'
 permissions:
   contents: read
 jobs:
@@ -76,6 +77,8 @@ jobs:
           (cd build && patch --batch -p1 < ../AlertyMeteo_ImgwRetry_v1314.patch)
           echo 'b21861799cc1c1278ca8cd5b616f55094c293792fd0ed4ca01376dd438d91254  AlertyMeteo_ImgwRetryTests_v1314.patch' | sha256sum -c
           (cd build && patch --batch -p1 < ../AlertyMeteo_ImgwRetryTests_v1314.patch)
+          echo 'aba725ca2961d0b7f4c4e4bb9fa393e81130ca0b17feeaf645cad4a0d66b1957  AlertyMeteo_BackgroundCheck_v1315.patch' | sha256sum -c
+          (cd build && patch --batch -p1 < ../AlertyMeteo_BackgroundCheck_v1315.patch)
           test -s build/solar/source/SolarRingsIcon.mc
           (cd build/alerts && python3 -m unittest discover -s tests -p 'test_*.py' -v && node tests/test_icon.cjs && node tests/test_details.cjs && node tests/test_openweather.cjs)
       - name: Install Java
@@ -100,7 +103,7 @@ jobs:
           trap 'rm -f "$KEY"' EXIT
           printf '%s' "$GARMIN_RELEASE_KEY" | base64 -d > "$KEY"
           mkdir -p dist
-          for spec in "alerts AlertyMeteo_v1314"; do
+          for spec in "alerts AlertyMeteo_v1315"; do
             read -r app output <<< "$spec"
             typecheck=()
             if [ "$app" = "alerts" ]; then typecheck=(-l 0); fi
@@ -112,7 +115,7 @@ jobs:
           sha256sum dist/*.prg dist/*.iq > dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: AlertyMeteo_IAS_1314_READY
+          name: AlertyMeteo_IAS_1315_READY
           path: |
             dist/*.prg
             dist/*.iq
