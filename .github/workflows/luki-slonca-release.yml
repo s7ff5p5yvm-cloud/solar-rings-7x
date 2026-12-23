@@ -1,0 +1,68 @@
+name: Luki Slonca permanent release
+on:
+  push:
+    branches: [luki-slonca]
+    paths: ['.github/workflows/luki-slonca-release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: DuckSoft/setup-connectiq-actions@v1
+        with:
+          sdk-version: '9.3.0'
+          install-devices: 'true'
+      - name: Unpack verified watchface project
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/luki"
+          base64 -d luki-slonca/0.2.16/source.zip.b64 > "$RUNNER_TEMP/source.zip"
+          unzip -q "$RUNNER_TEMP/source.zip" -d "$RUNNER_TEMP/luki"
+          grep -q 'id="7CE49D924CC74E928BF61797E66CD080"' "$RUNNER_TEMP/luki/manifest.xml"
+      - name: Sign release using existing repository key
+        env:
+          GARMIN_RELEASE_KEY: ${{ secrets.CONNECTIQ_DEVELOPER_KEY_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$GARMIN_RELEASE_KEY" || { echo 'Missing existing Garmin signing secret'; exit 1; }
+          KEY="$RUNNER_TEMP/luki-key.der"
+          umask 077
+          printf '%s' "$GARMIN_RELEASE_KEY" | base64 -d > "$KEY"
+          trap 'rm -f "$KEY"' EXIT
+          cd "$RUNNER_TEMP/luki"
+          mkdir -p dist
+          monkeyc -r -f monkey.jungle -d fenix7xpro -o dist/Luki-Slonca-0.2.16.prg -y "$KEY" -O 2
+          monkeyc -e -f monkey.jungle -o dist/Luki-Slonca-0.2.16.iq -y "$KEY" -O 2
+          test -s dist/Luki-Slonca-0.2.16.iq
+          test -s dist/Luki-Slonca-0.2.16.prg
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          b = Path("dist/Luki-Slonca-0.2.16.prg").read_bytes()
+          m=b[-1036:-524]
+          assert len(m)==512 and b[-524:-520]==bytes.fromhex("00010001")
+          fp=hashlib.sha256(m).hexdigest()
+          expected="0ec213f5fa6b303d33876b7598aefdf155cdb4c385ef8bfa3c7941a3104e2ab8"
+          Path("dist/public-signature-check.txt").write_text("Signing public modulus SHA256: "+fp+"\nMatches permanent GitHub key: "+str(fp==expected)+"\n")
+          assert fp==expected, "Signing key changed; refusing release"
+          print("Matches permanent GitHub key:",fp==expected)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Luki-Slonca-0.2.16-signed
+          path: |
+            ${{ runner.temp }}/luki/dist/*.iq
+            ${{ runner.temp }}/luki/dist/*.prg
+            ${{ runner.temp }}/luki/dist/public-signature-check.txt
+          if-no-files-found: error
+          retention-days: 14
