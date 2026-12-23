@@ -1,8 +1,8 @@
-name: Luki Slonca 0.2.16 signed IQ
+name: Luki Slonca release signed IQ
 on:
   push:
-    branches: [luki-slonca-0.2.16]
-    paths: ['.github/workflows/luki-slonca-0216.yml']
+    branches: [luki-slonca]
+    paths: ['.github/workflows/luki-slonca-0216.yml', 'luki-slonca/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,6 +27,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/luki"
           base64 -d luki-slonca/0.2.16/source.zip.b64 > "$RUNNER_TEMP/source.zip"
           unzip -q "$RUNNER_TEMP/source.zip" -d "$RUNNER_TEMP/luki"
+          grep -q 'id="7CE49D924CC74E928BF61797E66CD080"' "$RUNNER_TEMP/luki/manifest.xml"
       - name: Sign release using existing repository key
         env:
           GARMIN_RELEASE_KEY: ${{ secrets.CONNECTIQ_DEVELOPER_KEY_BASE64 }}
@@ -51,13 +52,17 @@ jobs:
           m=b[-1036:-524]
           assert len(m)==512 and b[-524:-520]==bytes.fromhex("00010001")
           fp=hashlib.sha256(m).hexdigest()
-          expected="423577fd672d59a91dc0bbcf507c1b2c0dca8488b112c569aea75d03b1ce4df6"
-          Path("dist/public-signature-check.txt").write_text("Signing public modulus SHA256: "+fp+"\nMatches archived 0.2.15 PRG: "+str(fp==expected)+"\n")
-          print("Matches archived 0.2.15 PRG:",fp==expected)
+          expected="0ec213f5fa6b303d33876b7598aefdf155cdb4c385ef8bfa3c7941a3104e2ab8"
+          Path("dist/public-signature-check.txt").write_text("Signing public modulus SHA256: "+fp+"\nMatches permanent GitHub key: "+str(fp==expected)+"\n")
+          assert fp==expected, "Signing key changed; refusing release"
+          print("Matches permanent GitHub key:",fp==expected)
           PY
       - uses: actions/upload-artifact@v4
         with:
           name: Luki-Slonca-0.2.16-signed
-          path: ${{ runner.temp }}/luki/dist/*
+          path: |
+            ${{ runner.temp }}/luki/dist/*.iq
+            ${{ runner.temp }}/luki/dist/*.prg
+            ${{ runner.temp }}/luki/dist/public-signature-check.txt
           if-no-files-found: error
           retention-days: 14
