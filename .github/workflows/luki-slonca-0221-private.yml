@@ -1,0 +1,84 @@
+name: Luki Slonca 0.2.21 private release
+on:
+  push:
+    branches: [luki-slonca]
+    paths: ['.github/workflows/luki-slonca-0221-private.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: DuckSoft/setup-connectiq-actions@v1
+        with:
+          sdk-version: '9.3.0'
+          install-devices: 'true'
+      - name: Build private signed IQ and seal result for its recipient
+        env:
+          GARMIN_RELEASE_KEY: ${{ secrets.CONNECTIQ_DEVELOPER_KEY_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/luki" "$RUNNER_TEMP/private-output"
+          base64 -d luki-slonca/0.2.21/source.zip.b64 > "$RUNNER_TEMP/source.zip"
+          echo '382efb4c0ee5aa0ce6166fabc0fb1c378f39d9f25019f5371d9badd0ccb58e10  '"$RUNNER_TEMP/source.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/source.zip" -d "$RUNNER_TEMP/luki"
+          grep -q 'id="7CE49D924CC74E928BF61797E66CD080"' "$RUNNER_TEMP/luki/manifest.xml"
+          KEY="$RUNNER_TEMP/luki-key.der"
+          trap 'rm -f "$KEY" "$RUNNER_TEMP/defaults.json" "$RUNNER_TEMP/private-output.zip"; rm -rf "$RUNNER_TEMP/private-output" "$RUNNER_TEMP/luki"' EXIT
+          test -n "$GARMIN_RELEASE_KEY"
+          printf '%s' "$GARMIN_RELEASE_KEY" | base64 -d > "$KEY"
+          printf '%s' 'R49BlStgY9CY1WdK8ErLQTKE5LIXO3CpNcnN2HjTfi4llwxZxiIbTKHEXOdqae1lGxk9l1rAvcZjajmtWy0DaOEZG5eGosANl8di8PfzPsTbQs3nA2zrMwQU+cAJGfzSGMlGQGZjPmRK88+feF6VnC67kwOJotKTxRgEgKlgM/dkrZhPupuAC0UcuGUJ+WQ6vA86xkNtAC/rrsUpLrOAIMKU99PMl+zI7kLeCOAD6hOhwRyZ1xRucRR3xzsrvbscen4KMoZgBTbo1WGQFPcAK2Un4lc7hc629jb0NyAs4HsVQccg8LMvt/JP6BZPpLmIX68gHKpH5NAhvhn6A9/IOXSvQHIfcBxtpwugWoAeO49C8PFQhm46pKuVq/VmOKZdHLEtZ+/B09+n+S7PgBjmbarC7TN/qWw3JuqG0sI4+Mdfyt0DZA90/ORY4jpQdhZOPVeVniCmCdghLKBtF0+1JMA9r8XAP0ZN0U05lhWlKuMPORrLrsO5YQTHTyVEA3rMopIVG6dD+wyYeZ9gfG7r0TR1iiOUB6e/X3KJiPtzKkD3E6E/x2CuK6btbBWh0JuQD3nKyWiSXYj4Qt8mQ8VoVe8qVQRbCBcvxvWpZelw9f/++Pib29oOwBaCoHu+NFOYGshubH5ardsvP5RBcJ5sVzhT+/Fu9QK9wsUYPrwPZaU=' | base64 -d > "$RUNNER_TEMP/defaults.enc"
+          printf '%s' 'LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVNVENDQXBtZ0F3SUJBZ0lVYXFZaEZZeENzS2xIMzVaRlJJcUtuaG55UzFBd0RRWUpLb1pJaHZjTkFRRUwKQlFBd0tERW1NQ1FHQTFVRUF3d2RRMGtnY0hKcGRtRjBaU0JoY25ScFptRmpkQ0IwY21GdWMzQnZjblF3SGhjTgpNall4TWpJME1USTFPREV5V2hjTk1qWXhNakkzTVRJMU9ERXlXakFvTVNZd0pBWURWUVFEREIxRFNTQndjbWwyCllYUmxJR0Z5ZEdsbVlXTjBJSFJ5WVc1emNHOXlkRENDQWFJd0RRWUpLb1pJaHZjTkFRRUJCUUFEZ2dHUEFEQ0MKQVlvQ2dnR0JBT1ZVYzJ0M005QTVvdXBQOGFkOTczYnVNb0lEaFpzNEJ5cWFqL3MwSWxWbjE5Yk41TU8zbmszMQp2Q2ovL0hkMVdFd1UvWGcxdXZlQWxjVVAvV0o0S2pub2MxYkd3dm8wZUVra0xYb3dSajJzbTV1ZjB2eXNXbUhwCmZYL3BhYjNUenZnLzdoVmpwNENqaTlEbkRqZFRrdEhNbnNQNmJVOTNPbUVraW8vQVJnQS8vN3NPYmJIU2ptT1UKVGlNVHBuRVluLzVUK3NZdlBJZEhWd2UrRng1RmhmTkhNK3ptWWdrVXhaeG1WOTlQS05UOWs1Q2o4N1FyS3U0RQoweGRBeE1UTWdUVnhJcnhLa0ZVamJWTWd2THBlRTJGSllic0w2RlZXLzErUDNBaC9Oenl5bG1JMnJhaHNGMlk1Cnh3UkkzN1o4R3RlcVFkYXl6Zy9iWTg2SEFDTG5ocVpWSGFqVHF4MzB1c2ZtRW9INVFxbHE3VkQxamNqRHZORGgKejZjYnB4SzBtdzVlTDA4c2Q2UlVlUis5T3d6SUlnS3cveXFSeWx6WEtKSlpvZE93RmhZei9xcHZJU0lYcFVFYwpnRVFaNXNnRHpKOHFtTlRNMVBpZFRrQ3E4OEsxOFNyV1lzb0M0M1hPR3N6RDM1ZDFSVHlhZWh2OWxkRU5Zc3pOClNROUpZVkNhNFFJREFRQUJvMU13VVRBZEJnTlZIUTRFRmdRVUhsdXg0VzB0V2daQ0xwbnkwdkZiUlYvbXRkc3cKSHdZRFZSMGpCQmd3Rm9BVUhsdXg0VzB0V2daQ0xwbnkwdkZiUlYvbXRkc3dEd1lEVlIwVEFRSC9CQVV3QXdFQgovekFOQmdrcWhraUc5dzBCQVFzRkFBT0NBWUVBMHF5d2hFdTV5Y3hIaXVpSEQ0b0ZiRytRUjBIY2NCK0RnUWRBCkFSZFA4UE5OcWNrdVpmREswSy9CZFpIZFBGNHA3RHhWVVlZVWI5K2hEVlR0SmtoS1B0SHBNazNrM0NscmFFNkIKQ3prZ1FFRVBueGI0dDFiU2UreUQyQmJKWVBvRk1jQ0ZXMzY2ZG5OdWg2VjAzQkh2VWorN3JGL2pSMGoyMVJ5VworZ0dhelUyTi9vVlJzM1kxTGhUNUcvMmRqb2U5T1pRLzN4OGdwdW50MzNEcnBqdzZid2FTRDBnK1VwL0tBYXFoCkJEdHUrb3VlUk15VE5SOENZTTJjOWdNVnl5ZllxbUE5Ylh1WER2K1lFRXNjZUtmdkJSSTF5MXZLaTNWdGIzbVcKUVhhQkZSRHY1VWhsTmlxYzFLMnhNSHJHclJKYWNGc2syMitTUWZaWW9Gd3hPUG04elIwWHdrZXVXT0lFUElUeQo1cWxKY3RGTVBYaTZTNWpHbUxTU0RlUGtRMkpycFpJNmdIencrbEZiY1VzRzNzdVMxTWNPWTJWTlIzWnJFaGd6Cm4xM1NOOVJEU1JKOFZaSzROdEkxNDcyZE5LMk1kVEVJZU1EVXJkWnJsaVpZVGVwK3Z1ODdxUHZHSjZSRG1MZ3kKSWp1WU9tMDRKcWRUMG5CRnM4Ynp6YWdhMHlDbgotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg==' | base64 -d > "$RUNNER_TEMP/recipient.crt"
+          openssl pkeyutl -decrypt -inkey "$KEY" -keyform DER -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$RUNNER_TEMP/defaults.enc" -out "$RUNNER_TEMP/defaults.json"
+          python3 - <<'PY'
+          import json, os, pathlib, xml.etree.ElementTree as ET, datetime
+          temp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          data = json.loads((temp/"defaults.json").read_text())
+          p=temp/"luki/resources/settings/properties.xml"
+          tree=ET.parse(p)
+          keys={n.attrib["id"] for n in tree.getroot() if n.attrib["id"].startswith("birthday")}
+          assert set(data)==keys
+          for n in tree.getroot():
+              k=n.attrib["id"]
+              if k in data:
+                  v=data[k]
+                  assert isinstance(v,int)
+                  if v:
+                      d,m=divmod(v,100)
+                      datetime.date(2024,m,d)
+                  n.text=str(v)
+          tree.write(p,encoding="utf-8")
+          PY
+          cd "$RUNNER_TEMP/luki"
+          mkdir -p dist
+          if monkeyc -r -f monkey.jungle -d fenix7xpro -o dist/Luki-Slonca-0.2.21.prg -y "$KEY" -O 2 > "$RUNNER_TEMP/private-output/build.log" 2>&1 && monkeyc -e -f monkey.jungle -o dist/Luki-Slonca-0.2.21.iq -y "$KEY" -O 2 >> "$RUNNER_TEMP/private-output/build.log" 2>&1; then
+              python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          b=Path("dist/Luki-Slonca-0.2.21.prg").read_bytes()
+          assert b[-524:-520]==bytes.fromhex("00010001")
+          assert hashlib.sha256(b[-1036:-524]).hexdigest()=="0ec213f5fa6b303d33876b7598aefdf155cdb4c385ef8bfa3c7941a3104e2ab8"
+          PY
+              cp dist/Luki-Slonca-0.2.21.iq "$RUNNER_TEMP/private-output/"
+              echo 'Private compile successful'
+          else
+              echo 'Compilation failed; sealed diagnostic returned'
+          fi
+          cd "$RUNNER_TEMP/private-output"
+          zip -q "$RUNNER_TEMP/private-output.zip" ./*
+          openssl cms -encrypt -binary -aes-256-cbc -in "$RUNNER_TEMP/private-output.zip" -outform DER -out "$RUNNER_TEMP/private-release.cms" "$RUNNER_TEMP/recipient.crt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Luki-Slonca-0.2.21-private-sealed
+          path: ${{ runner.temp }}/private-release.cms
+          if-no-files-found: error
+          retention-days: 1
