@@ -1,1 +1,9 @@
-<drawables><bitmap id="LauncherIcon" filename="icon.png"/></drawables>
+<drawables><bitmap id="LauncherIcon" filename="icon.png"/>
+<bitmap id="BtOn" filename="BtOn.png"/>
+<bitmap id="BtOff" filename="BtOff.png"/>
+<bitmap id="Sunrise" filename="Sunrise.png"/>
+<bitmap id="Sunset" filename="Sunset.png"/>
+<bitmap id="Footprints" filename="Footprints.png"/>
+<bitmap id="PulseHeart" filename="PulseHeart.png"/>
+<bitmap id="BodyGauge" filename="BodyGauge.png"/>
+</drawables>

@@ -1,5 +1,5 @@
 <iq:manifest xmlns:iq="http://www.garmin.com/xml/connectiq" version="3">
-<iq:application id="B179D1E4F1344F839482483DA07A72F1" type="watchface" entry="RetroApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.0.1" minSdkVersion="5.0.0">
+<iq:application id="B179D1E4F1344F839482483DA07A72F1" type="watchface" entry="RetroApp" name="@Strings.AppName" launcherIcon="@Drawables.LauncherIcon" version="1.0.2" minSdkVersion="5.0.0">
 <iq:products><iq:product id="fenix7xpro"/><iq:product id="fenix7xpronowifi"/></iq:products>
 <iq:languages><iq:language>pol</iq:language><iq:language>eng</iq:language></iq:languages>
 <iq:permissions><iq:uses-permission id="Positioning"/><iq:uses-permission id="SensorHistory"/></iq:permissions>

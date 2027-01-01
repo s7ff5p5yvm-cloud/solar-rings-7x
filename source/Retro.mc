@@ -23,6 +23,7 @@ class RetroView extends WatchUi.WatchFace {
     var metric = G.FONT_SMALL;
     var clockFont = G.FONT_NUMBER_MEDIUM;
     var ok = false;
+    var icons = null;
     var ringTicks = [[140,7,140,2],[154,5,154,3],[168,7,169,5],[182,11,183,9],[195,16,196,14],[206,25,209,20],[220,30,221,28],[231,39,232,37],[241,49,243,48],[250,60,252,59],[255,74,260,71],[264,85,266,84],[269,98,271,97],[273,112,275,111],[275,126,277,126],[273,140,278,140],[275,154,277,154],[273,168,275,169],[269,182,271,183],[264,195,266,196],[255,206,260,209],[250,220,252,221],[241,231,243,232],[231,241,232,243],[220,250,221,252],[206,255,209,260],[195,264,196,266],[182,269,183,271],[168,273,169,275],[154,275,154,277],[140,273,140,278],[126,275,126,277],[112,273,111,275],[98,269,97,271],[85,264,84,266],[74,255,71,260],[60,250,59,252],[49,241,48,243],[39,231,37,232],[30,220,28,221],[25,207,20,209],[16,195,14,196],[11,182,9,183],[7,168,5,169],[5,154,3,154],[7,140,2,140],[5,126,3,126],[7,112,5,111],[11,98,9,97],[16,85,14,84],[25,73,20,71],[30,60,28,59],[39,49,37,48],[49,39,48,37],[60,30,59,28],[74,25,71,20],[85,16,84,14],[98,11,97,9],[112,7,111,5],[126,5,126,3]];
     var body = "--";
     var hrHistory = [];
@@ -46,6 +47,7 @@ class RetroView extends WatchUi.WatchFace {
             small=WatchUi.loadResource(Rez.Fonts.Small);
             metric=WatchUi.loadResource(Rez.Fonts.Metric);
             clockFont=WatchUi.loadResource(Rez.Fonts.Clock);
+            icons=[WatchUi.loadResource(Rez.Drawables.BtOn),WatchUi.loadResource(Rez.Drawables.BtOff),WatchUi.loadResource(Rez.Drawables.Sunrise),WatchUi.loadResource(Rez.Drawables.Sunset),WatchUi.loadResource(Rez.Drawables.Footprints),WatchUi.loadResource(Rez.Drawables.PulseHeart),WatchUi.loadResource(Rez.Drawables.BodyGauge)];
             ok=true;
         } catch(e) { ok=false; }
     }
@@ -119,37 +121,15 @@ class RetroView extends WatchUi.WatchFace {
         for(var i=0;i<ringTicks.size();i++){var t=ringTicks[i];dc.setPenWidth(i%5==0 ? 2 : 1);line(dc,t[0],t[1],t[2],t[3]);}
         dc.setPenWidth(1);dc.setColor(INK,G.COLOR_TRANSPARENT);
     }
-    function bt(dc,connected){
-        dc.setPenWidth(2);
-        line(dc,140,12,140,27);line(dc,140,12,145,16);line(dc,145,16,135,24);
-        line(dc,135,15,145,22);line(dc,145,22,140,27);
-        if(!connected) {line(dc,131,12,149,27);}
-        dc.setPenWidth(1);
+    function iconAt(dc,i,x,y){
+        var im=icons[i];
+        dc.drawBitmap(x-im.getWidth()/2,y-im.getHeight()/2,im);
     }
-    function sun(dc,x,y,up){
-        dc.setPenWidth(2);
-        line(dc,x-13,y+10,x+13,y+10);
-        line(dc,x-9,y+8,x-7,y+3);line(dc,x-7,y+3,x-3,y);line(dc,x-3,y,x+3,y);line(dc,x+3,y,x+7,y+3);line(dc,x+7,y+3,x+9,y+8);
-        line(dc,x-15,y+2,x-11,y+4);line(dc,x-10,y-5,x-7,y-2);line(dc,x+10,y-5,x+7,y-2);line(dc,x+15,y+2,x+11,y+4);
-        line(dc,x,y-4,x,y-13);
-        if(up){line(dc,x,y-13,x-4,y-9);line(dc,x,y-13,x+4,y-9);}
-        else {line(dc,x,y-4,x-4,y-8);line(dc,x,y-4,x+4,y-8);}
-        dc.setPenWidth(1);
-    }
-    function heart(dc,x,y){
-        dc.fillCircle(x-4,y-3,5);dc.fillCircle(x+4,y-3,5);
-        dc.fillPolygon([[x-9,y-2],[x+9,y-2],[x,y+8]]);
-    }
-    function foot(dc,x,y){
-        dc.fillEllipse(x-4,y-6,3,5);dc.fillEllipse(x+5,y+2,3,5);
-    }
-    function bodyIcon(dc,x,y){
-        dc.setPenWidth(3);
-        line(dc,x-9,y+3,x-8,y-2);line(dc,x-8,y-2,x-5,y-6);
-        line(dc,x-3,y-8,x+3,y-8);line(dc,x+5,y-6,x+8,y-2);line(dc,x+8,y-2,x+9,y+3);
-        dc.setPenWidth(1);
-        dc.fillPolygon([[x+2,y-5],[x-4,y+2],[x,y+2],[x-2,y+9],[x+5,y],[x+1,y]]);
-    }
+    function bt(dc,connected){iconAt(dc,connected?0:1,140,20);}
+    function sun(dc,x,y,up){iconAt(dc,up?2:3,x,y);}
+    function foot(dc,x,y){iconAt(dc,4,x,y);}
+    function heart(dc,x,y){iconAt(dc,5,x,y);}
+    function bodyIcon(dc,x,y){iconAt(dc,6,x,y);}
     function bar(dc,x,y,w,h,val,goal,n){
         dc.drawRectangle(x,y,w,h);
         var ratio=0.0;
@@ -222,15 +202,15 @@ class RetroView extends WatchUi.WatchFace {
         foot(dc,33,166);txt(dc,40,182,tiny,"KROKI",48);
         txt(dc,92,163,metric,num(steps),88);bar(dc,61,177,67,10,steps,stepGoal,12);
         txt(dc,166,161,tiny,"TĘTNO",46);txt(dc,213,162,metric,num(pulse),48);
-        heart(dc,247,161);txt(dc,247,178,tiny,"BPM",28);
+        heart(dc,246,163);txt(dc,246,181,tiny,"BPM",28);
         graph(dc,151,177,79,10);
         line(dc,95,191,95,246);line(dc,185,191,185,246);
         txt(dc,65,203,tiny,cond,59);txt(dc,66,222,metric,temp,59);
         txt(dc,140,204,tiny,"MIN INT.",84);
         var m=num(minutes);if(weekGoal!=null){m=m+"/"+num(weekGoal);}
         txt(dc,140,223,metric,m,86);bar(dc,102,237,76,8,minutes,weekGoal,10);
-        txt(dc,214,202,tiny,"BODY",58);txt(dc,214,214,tiny,"BATTERY",58);
-        txt(dc,201,230,metric,body,30);bodyIcon(dc,225,229);
+        txt(dc,214,199,tiny,"BODY",58);txt(dc,214,210,tiny,"BATTERY",58);
+        txt(dc,200,230,metric,body,30);bodyIcon(dc,224,228);
         line(dc,95,246,86,252);line(dc,86,252,76,265);line(dc,185,246,194,252);line(dc,194,252,204,265);line(dc,95,246,185,246);
         var bat=sys.battery;
         txt(dc,140,253,tiny,bat.format("%.0f")+"% BATERIA",100);
