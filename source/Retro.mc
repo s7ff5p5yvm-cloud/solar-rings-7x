@@ -37,7 +37,7 @@ class RetroView extends WatchUi.WatchFace {
     var loc = null;
     var days = ["NIEDZIELA","PONIEDZ.","WTOREK","ŚRODA","CZWARTEK","PIĄTEK","SOBOTA"];
     var months = ["STY","LUT","MAR","KWI","MAJ","CZE","LIP","SIE","WRZ","PAŹ","LIS","GRU"];
-    var wx = ["Słonecznie","Chmury","Chmury","Deszcz","Śnieg","Wiatr","Burza","Deszcz/śn.","Mgła","Zamglenie","Grad","Przelotny","Burze","Opady","Mżawka","Ulewa","Śnieg","Śnieżyca","Deszcz/śn.","Deszcz/śn.","Pochmurno","Deszcz/śn.","Chmury","Pogodnie","Przelotny","Przelotny","Ulewa","Moż. deszcz","Moż. burza","Mgła","Pył","Mżawka","Tornado","Dym","Lód","Piasek","Szkwał","Pył","Popiół","Zamglenie","Pogodnie","Huragan","Burza","Moż. śnieg","Deszcz/śn.","Moż. deszcz","Moż. śnieg","Deszcz/śn.","Śnieg","Marznący","Mokry śn.","Lód/śnieg","Chmury","Brak danych"];
+    var wx = ["Słonecznie","Chmury","Chmury","Deszcz","Śnieg","Wiatr","Burza","Deszcz/śn.","Mgła","Zamglenie","Grad","Przelotny","Burze","Opady","Mżawka","Ulewa","Śnieg","Śnieżyca","Deszcz/śn.","Deszcz/śn.","Pochmurno","Deszcz/śn.","Chmury","Pogodnie","Przelotny","Przelotny","Ulewa","Moż. deszcz","Moż. burza","Mgła","Pył","Mżawka","Tornado","Dym","Lód","Piasek","Szkwał","Pył","Popiół","Zamglenie","Pogodnie","Huragan","Burza","Moż. śnieg","Deszcz/śn.","Moż. deszcz","Moż. śnieg","Deszcz/śn.","Śnieg","Marznący","Mokry śn.","Lód/śnieg","Chmury","Brak pog."];
     function initialize() { WatchFace.initialize(); }
     function onLayout(dc) {
         try {
@@ -134,7 +134,7 @@ class RetroView extends WatchUi.WatchFace {
         dc.fillPolygon([[x-9,y-2],[x+9,y-2],[x,y+8]]);
     }
     function foot(dc,x,y){
-        dc.fillEllipse(x-4,y-7,4,7);dc.fillEllipse(x+1,y+1,4,7);
+        dc.fillEllipse(x-4,y-6,3,5);dc.fillEllipse(x+5,y+2,3,5);
     }
     function bodyIcon(dc,x,y){
         dc.setPenWidth(3);
@@ -191,7 +191,7 @@ class RetroView extends WatchUi.WatchFace {
         var pulse=null;
         try {var live=Activity.getActivityInfo();if(live!=null && live.currentHeartRate!=null && live.currentHeartRate>0 && live.currentHeartRate<255){pulse=live.currentHeartRate;}} catch(e) {}
         var connected=false;try {connected=System.getDeviceSettings().phoneConnected;} catch(e) {}
-        var cond="Brak danych";var temp="--°C";
+        var cond="Brak pog.";var temp="--°C";
         if(weather!=null){
             if(weather.condition!=null && weather.condition>=0 && weather.condition<wx.size()){cond=wx[weather.condition];}
             if(weather.temperature!=null){temp=weather.temperature.format("%.0f")+"°C";}
@@ -201,8 +201,8 @@ class RetroView extends WatchUi.WatchFace {
         line(dc,104,4,109,26);line(dc,109,26,171,26);line(dc,171,26,176,4);bt(dc,connected);
         txt(dc,140,38,small,date.day.format("%d")+" "+months[date.month-1],102);
         txt(dc,140,56,small,days[date.day_of_week-1],102);
-        sun(dc,50,45,true);sun(dc,230,45,false);
-        txt(dc,50,66,small,rise,55);txt(dc,230,66,small,set,55);
+        sun(dc,58,45,true);sun(dc,222,45,false);
+        txt(dc,58,66,small,rise,55);txt(dc,222,66,small,set,55);
         dc.setPenWidth(2);line(dc,18,76,262,76);line(dc,1,149,279,149);dc.setPenWidth(1);
         txt(dc,140,111,clockFont,date.hour.format("%02d")+":"+date.min.format("%02d"),246);
         line(dc,140,149,140,191);line(dc,10,191,270,191);
@@ -217,7 +217,7 @@ class RetroView extends WatchUi.WatchFace {
         var m=num(minutes);if(weekGoal!=null){m=m+"/"+num(weekGoal);}
         txt(dc,140,223,metric,m,86);bar(dc,102,237,76,8,minutes,weekGoal,10);
         txt(dc,220,201,tiny,"BODY",64);txt(dc,220,212,tiny,"BATTERY",64);
-        txt(dc,212,230,metric,body,41);bodyIcon(dc,243,229);
+        txt(dc,207,230,metric,body,41);bodyIcon(dc,233,229);
         line(dc,95,246,86,252);line(dc,86,252,76,265);line(dc,185,246,194,252);line(dc,194,252,204,265);line(dc,95,246,185,246);
         var bat=sys.battery;
         txt(dc,140,254,tiny,bat.format("%.0f")+"% BATERIA",100);
