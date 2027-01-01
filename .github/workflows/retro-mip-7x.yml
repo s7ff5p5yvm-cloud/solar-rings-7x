@@ -31,9 +31,9 @@ jobs:
           trap 'rm -f "$KEY"' EXIT
           test -n "$GARMIN_RELEASE_KEY"
           printf '%s' "$GARMIN_RELEASE_KEY" | base64 -d > "$KEY"
-          monkeyc -r -f monkey.jungle -d fenix7xpro -o dist/Retro-MIP-7X-1.0.0.prg -y "$KEY" -O 2
-          monkeyc -r -f monkey.jungle -d fenix7xpronowifi -o dist/Retro-MIP-7X-1.0.0-nowifi.prg -y "$KEY" -O 2
-          monkeyc -e -f monkey.jungle -o dist/Retro-MIP-7X-1.0.0.iq -y "$KEY" -O 2
+          monkeyc -r -f monkey.jungle -d fenix7xpro -o dist/Retro-MIP-7X-1.0.1.prg -y "$KEY" -O 2
+          monkeyc -r -f monkey.jungle -d fenix7xpronowifi -o dist/Retro-MIP-7X-1.0.1-nowifi.prg -y "$KEY" -O 2
+          monkeyc -e -f monkey.jungle -o dist/Retro-MIP-7X-1.0.1.iq -y "$KEY" -O 2
           python3 - <<'PY'
           from pathlib import Path
           import hashlib
@@ -41,15 +41,15 @@ jobs:
               b=p.read_bytes()
               assert b[-524:-520]==bytes.fromhex("00010001")
               assert hashlib.sha256(b[-1036:-524]).hexdigest()=="0ec213f5fa6b303d33876b7598aefdf155cdb4c385ef8bfa3c7941a3104e2ab8"
-          p=Path("dist/Retro-MIP-7X-1.0.0.iq")
+          p=Path("dist/Retro-MIP-7X-1.0.1.iq")
           assert p.read_bytes()[:6]==bytes.fromhex("377abcaf271c")
           print("IQ SHA256:",hashlib.sha256(p.read_bytes()).hexdigest())
           PY
-          7z t dist/Retro-MIP-7X-1.0.0.iq
-          7z l dist/Retro-MIP-7X-1.0.0.iq
+          7z t dist/Retro-MIP-7X-1.0.1.iq
+          7z l dist/Retro-MIP-7X-1.0.1.iq
       - uses: actions/upload-artifact@v4
         with:
-          name: Retro-MIP-7X-1.0.0
+          name: Retro-MIP-7X-1.0.1
           path: |
             dist/*.iq
             dist/*.prg

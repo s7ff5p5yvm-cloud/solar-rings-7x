@@ -23,6 +23,7 @@ class RetroView extends WatchUi.WatchFace {
     var metric = G.FONT_SMALL;
     var clockFont = G.FONT_NUMBER_MEDIUM;
     var ok = false;
+    var ringTicks = [[140,7,140,2],[154,5,154,3],[168,7,169,5],[182,11,183,9],[195,16,196,14],[206,25,209,20],[220,30,221,28],[231,39,232,37],[241,49,243,48],[250,60,252,59],[255,74,260,71],[264,85,266,84],[269,98,271,97],[273,112,275,111],[275,126,277,126],[273,140,278,140],[275,154,277,154],[273,168,275,169],[269,182,271,183],[264,195,266,196],[255,206,260,209],[250,220,252,221],[241,231,243,232],[231,241,232,243],[220,250,221,252],[206,255,209,260],[195,264,196,266],[182,269,183,271],[168,273,169,275],[154,275,154,277],[140,273,140,278],[126,275,126,277],[112,273,111,275],[98,269,97,271],[85,264,84,266],[74,255,71,260],[60,250,59,252],[49,241,48,243],[39,231,37,232],[30,220,28,221],[25,207,20,209],[16,195,14,196],[11,182,9,183],[7,168,5,169],[5,154,3,154],[7,140,2,140],[5,126,3,126],[7,112,5,111],[11,98,9,97],[16,85,14,84],[25,73,20,71],[30,60,28,59],[39,49,37,48],[49,39,48,37],[60,30,59,28],[74,25,71,20],[85,16,84,14],[98,11,97,9],[112,7,111,5],[126,5,126,3]];
     var body = "--";
     var hrHistory = [];
     var lastSamples = -1;
@@ -112,11 +113,17 @@ class RetroView extends WatchUi.WatchFace {
         } catch(e) { hrHistory=[]; }
     }
     function line(dc,x1,y1,x2,y2){dc.drawLine(x1,y1,x2,y2);}
+    function ring(dc){
+        dc.setColor(INK,G.COLOR_TRANSPARENT);dc.setPenWidth(8);dc.drawCircle(140,140,136);
+        dc.setColor(PAPER,G.COLOR_TRANSPARENT);
+        for(var i=0;i<ringTicks.size();i++){var t=ringTicks[i];dc.setPenWidth(i%5==0 ? 2 : 1);line(dc,t[0],t[1],t[2],t[3]);}
+        dc.setPenWidth(1);dc.setColor(INK,G.COLOR_TRANSPARENT);
+    }
     function bt(dc,connected){
         dc.setPenWidth(2);
-        line(dc,140,6,140,23);line(dc,140,6,146,11);line(dc,146,11,134,20);
-        line(dc,134,9,146,18);line(dc,146,18,140,23);
-        if(!connected) {line(dc,130,7,150,23);}
+        line(dc,140,12,140,27);line(dc,140,12,145,16);line(dc,145,16,135,24);
+        line(dc,135,15,145,22);line(dc,145,22,140,27);
+        if(!connected) {line(dc,131,12,149,27);}
         dc.setPenWidth(1);
     }
     function sun(dc,x,y,up){
@@ -198,29 +205,36 @@ class RetroView extends WatchUi.WatchFace {
         }
         dc.setColor(INK,PAPER);dc.clear();
         dc.setColor(INK,G.COLOR_TRANSPARENT);dc.setPenWidth(1);
-        line(dc,104,4,109,26);line(dc,109,26,171,26);line(dc,171,26,176,4);bt(dc,connected);
-        txt(dc,140,38,small,date.day.format("%d")+" "+months[date.month-1],102);
-        txt(dc,140,56,small,days[date.day_of_week-1],102);
-        sun(dc,58,45,true);sun(dc,222,45,false);
-        txt(dc,58,66,small,rise,55);txt(dc,222,66,small,set,55);
-        dc.setPenWidth(2);line(dc,18,76,262,76);line(dc,1,149,279,149);dc.setPenWidth(1);
-        txt(dc,140,111,clockFont,date.hour.format("%02d")+":"+date.min.format("%02d"),246);
-        line(dc,140,149,140,191);line(dc,10,191,270,191);
-        foot(dc,26,167);txt(dc,35,183,tiny,"KROKI",48);
-        txt(dc,92,162,metric,num(steps),90);bar(dc,58,177,70,10,steps,stepGoal,12);
+        line(dc,102,8,109,30);line(dc,109,30,171,30);line(dc,171,30,178,8);bt(dc,connected);
+        txt(dc,140,42,small,date.day.format("%d")+" "+months[date.month-1],102);
+        txt(dc,140,60,small,days[date.day_of_week-1],102);
+        sun(dc,64,46,true);sun(dc,216,46,false);
+        txt(dc,60,65,small,rise,56);txt(dc,220,65,small,set,56);
+        // Angular panels, as in the approved design.
+        dc.fillPolygon([[0,56],[39,76],[18,82],[0,82]]);
+        dc.fillPolygon([[280,56],[241,76],[262,82],[280,82]]);
+        dc.fillPolygon([[0,145],[22,149],[9,167],[0,167]]);
+        dc.fillPolygon([[280,145],[258,149],[271,167],[280,167]]);
+        line(dc,18,76,262,76);
+        line(dc,15,149,134,149);line(dc,134,149,140,153);line(dc,140,153,146,149);line(dc,146,149,265,149);
+        txt(dc,140,112,clockFont,date.hour.format("%02d")+":"+date.min.format("%02d"),239);
+        line(dc,140,153,140,191);line(dc,18,191,262,191);
+        foot(dc,33,166);txt(dc,40,182,tiny,"KROKI",48);
+        txt(dc,92,163,metric,num(steps),88);bar(dc,61,177,67,10,steps,stepGoal,12);
         txt(dc,166,161,tiny,"TĘTNO",46);txt(dc,213,162,metric,num(pulse),48);
-        heart(dc,256,160);txt(dc,253,176,tiny,"BPM",28);
+        heart(dc,247,161);txt(dc,247,178,tiny,"BPM",28);
         graph(dc,151,177,79,10);
         line(dc,95,191,95,246);line(dc,185,191,185,246);
-        txt(dc,58,204,tiny,cond,70);txt(dc,62,224,metric,temp,63);
+        txt(dc,65,203,tiny,cond,59);txt(dc,66,222,metric,temp,59);
         txt(dc,140,204,tiny,"MIN INT.",84);
         var m=num(minutes);if(weekGoal!=null){m=m+"/"+num(weekGoal);}
         txt(dc,140,223,metric,m,86);bar(dc,102,237,76,8,minutes,weekGoal,10);
-        txt(dc,220,201,tiny,"BODY",64);txt(dc,220,212,tiny,"BATTERY",64);
-        txt(dc,207,230,metric,body,41);bodyIcon(dc,233,229);
+        txt(dc,214,202,tiny,"BODY",58);txt(dc,214,214,tiny,"BATTERY",58);
+        txt(dc,201,230,metric,body,30);bodyIcon(dc,225,229);
         line(dc,95,246,86,252);line(dc,86,252,76,265);line(dc,185,246,194,252);line(dc,194,252,204,265);line(dc,95,246,185,246);
         var bat=sys.battery;
-        txt(dc,140,254,tiny,bat.format("%.0f")+"% BATERIA",100);
-        bar(dc,96,264,88,7,bat,100,10);
+        txt(dc,140,253,tiny,bat.format("%.0f")+"% BATERIA",100);
+        bar(dc,103,260,74,6,bat,100,10);
+        ring(dc);
     }
 }
