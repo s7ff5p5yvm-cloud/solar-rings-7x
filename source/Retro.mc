@@ -37,7 +37,7 @@ class RetroView extends WatchUi.WatchFace {
     var loc = null;
     var days = ["NIEDZIELA","PONIEDZ.","WTOREK","ŚRODA","CZWARTEK","PIĄTEK","SOBOTA"];
     var months = ["STY","LUT","MAR","KWI","MAJ","CZE","LIP","SIE","WRZ","PAŹ","LIS","GRU"];
-    var wx = ["Słonecznie","Chmury","Chmury","Deszcz","Śnieg","Wiatr","Burza","Deszcz/śnieg","Mgła","Zamglenie","Grad","Przelotny","Burze","Opady","Mżawka","Ulewa","Śnieg","Śnieżyca","Deszcz/śnieg","Deszcz/śnieg","Pochmurno","Deszcz/śnieg","Chmury","Pogodnie","Przelotny","Przelotny","Ulewa","Moż. deszcz","Moż. burza","Mgła","Pył","Mżawka","Tornado","Dym","Lód","Piasek","Szkwał","Pył","Popiół","Zamglenie","Pogodnie","Huragan","Burza","Moż. śnieg","Deszcz/śnieg","Moż. deszcz","Moż. śnieg","Deszcz/śnieg","Śnieg","Marznący","Mokry śnieg","Lód/śnieg","Chmury","Brak danych"];
+    var wx = ["Słonecznie","Chmury","Chmury","Deszcz","Śnieg","Wiatr","Burza","Deszcz/śn.","Mgła","Zamglenie","Grad","Przelotny","Burze","Opady","Mżawka","Ulewa","Śnieg","Śnieżyca","Deszcz/śn.","Deszcz/śn.","Pochmurno","Deszcz/śn.","Chmury","Pogodnie","Przelotny","Przelotny","Ulewa","Moż. deszcz","Moż. burza","Mgła","Pył","Mżawka","Tornado","Dym","Lód","Piasek","Szkwał","Pył","Popiół","Zamglenie","Pogodnie","Huragan","Burza","Moż. śnieg","Deszcz/śn.","Moż. deszcz","Moż. śnieg","Deszcz/śn.","Śnieg","Marznący","Mokry śn.","Lód/śnieg","Chmury","Brak danych"];
     function initialize() { WatchFace.initialize(); }
     function onLayout(dc) {
         try {
@@ -51,6 +51,9 @@ class RetroView extends WatchUi.WatchFace {
     function txt(dc,x,y,f,s,maxWidth) {
         if (dc.getTextWidthInPixels(s,f)>maxWidth) { f=small; }
         if (dc.getTextWidthInPixels(s,f)>maxWidth) { f=tiny; }
+        if (dc.getTextWidthInPixels(s,f)>maxWidth) {
+            s="--";
+        }
         dc.drawText(x,y,f,s,G.TEXT_JUSTIFY_CENTER|G.TEXT_JUSTIFY_VCENTER);
     }
     function num(v) { return v==null ? "--" : v.format("%d"); }

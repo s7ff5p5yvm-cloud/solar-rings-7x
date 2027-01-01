@@ -36,17 +36,17 @@ jobs:
           monkeyc -e -f monkey.jungle -o dist/Retro-MIP-7X-1.0.0.iq -y "$KEY" -O 2
           python3 - <<'PY'
           from pathlib import Path
-          import hashlib, zipfile
+          import hashlib
           for p in Path("dist").glob("*.prg"):
               b=p.read_bytes()
               assert b[-524:-520]==bytes.fromhex("00010001")
               assert hashlib.sha256(b[-1036:-524]).hexdigest()=="0ec213f5fa6b303d33876b7598aefdf155cdb4c385ef8bfa3c7941a3104e2ab8"
           p=Path("dist/Retro-MIP-7X-1.0.0.iq")
-          with zipfile.ZipFile(p) as z:
-              assert z.testzip() is None
-              print("IQ entries:", z.namelist())
+          assert p.read_bytes()[:6]==bytes.fromhex("377abcaf271c")
           print("IQ SHA256:",hashlib.sha256(p.read_bytes()).hexdigest())
           PY
+          7z t dist/Retro-MIP-7X-1.0.0.iq
+          7z l dist/Retro-MIP-7X-1.0.0.iq
       - uses: actions/upload-artifact@v4
         with:
           name: Retro-MIP-7X-1.0.0
