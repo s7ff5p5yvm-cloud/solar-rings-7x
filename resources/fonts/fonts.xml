@@ -1,0 +1,6 @@
+<fonts>
+<font id="Tiny" filename="Tiny.fnt" antialias="true"/>
+<font id="Small" filename="Small.fnt" antialias="true"/>
+<font id="Metric" filename="Metric.fnt" antialias="true"/>
+<font id="Clock" filename="Clock.fnt" antialias="true"/>
+</fonts>

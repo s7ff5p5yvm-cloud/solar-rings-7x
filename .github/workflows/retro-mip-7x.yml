@@ -1,0 +1,57 @@
+name: Retro MIP 7X - signed build
+on:
+  push:
+    branches: [retro-mip-7x]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: DuckSoft/setup-connectiq-actions@v1
+        with:
+          sdk-version: '9.3.0'
+          install-devices: 'true'
+      - name: Build signed PRGs and IQ
+        env:
+          GARMIN_RELEASE_KEY: ${{ secrets.CONNECTIQ_DEVELOPER_KEY_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p dist
+          KEY="$RUNNER_TEMP/retro-key.der"
+          trap 'rm -f "$KEY"' EXIT
+          test -n "$GARMIN_RELEASE_KEY"
+          printf '%s' "$GARMIN_RELEASE_KEY" | base64 -d > "$KEY"
+          monkeyc -r -f monkey.jungle -d fenix7xpro -o dist/Retro-MIP-7X-1.0.0.prg -y "$KEY" -O 2
+          monkeyc -r -f monkey.jungle -d fenix7xpronowifi -o dist/Retro-MIP-7X-1.0.0-nowifi.prg -y "$KEY" -O 2
+          monkeyc -e -f monkey.jungle -o dist/Retro-MIP-7X-1.0.0.iq -y "$KEY" -O 2
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, zipfile
+          for p in Path("dist").glob("*.prg"):
+              b=p.read_bytes()
+              assert b[-524:-520]==bytes.fromhex("00010001")
+              assert hashlib.sha256(b[-1036:-524]).hexdigest()=="0ec213f5fa6b303d33876b7598aefdf155cdb4c385ef8bfa3c7941a3104e2ab8"
+          p=Path("dist/Retro-MIP-7X-1.0.0.iq")
+          with zipfile.ZipFile(p) as z:
+              assert z.testzip() is None
+              print("IQ entries:", z.namelist())
+          print("IQ SHA256:",hashlib.sha256(p.read_bytes()).hexdigest())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Retro-MIP-7X-1.0.0
+          path: |
+            dist/*.iq
+            dist/*.prg
+          if-no-files-found: error
+          retention-days: 7
